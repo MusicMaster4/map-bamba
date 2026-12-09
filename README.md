@@ -35,7 +35,7 @@ node bin/bamba.js render scenes/recife.json      # → out/recife.mp4, 1080p, in
 <p align="center"><img src="docs/examples/02-recife-rota.jpg" alt="Route through Recife" width="100%"></p>
 
 That brief geocodes both addresses, routes between them on real streets, extrudes the city in 2.5D,
-flies in, follows the line as it draws, counts the kilometres and pulls back out. When a recipe does
+cranes down onto the start, follows the line as it draws, counts the kilometres and pulls back out. When a recipe does
 not fit, the same result is ~20 lines of scene code with the full API.
 
 ## What's in the box
@@ -45,9 +45,10 @@ not fit, the same result is ~20 lines of scene code with the full API.
 | **The real world** | Vector map of the whole planet (OpenStreetMap via OpenFreeMap): streets with names, building footprints with heights, land use, water, borders. Real terrain. A globe. |
 | **Recipes** | Nine art-directed videos that take a JSON brief: `route`, `flight`, `tour`, `zoom`, `highlight`, `pois`, `orbit`, `events`, `compare`. `bamba eject` turns any brief into editable scene code. |
 | **Data tools** | `s.route()` real routes on real streets · `s.geocode()` · `s.place()` real outlines of anything · `s.pois()` every café / station / museum in an area · `s.countries()` · great circles · splines. |
-| **Motion** | A camera that flies, follows (looking ahead), orbits and drifts. Lines that draw themselves with a lit tip, outlines that trace before the fill arrives, points that pop in, buildings that rise. Optional motion blur. |
+| **Motion** | A camera that flies, cranes down and tilts into 2.5D, follows a line (leading into the turns, pulling back when fast), keeps a growing line framed, glides through several views in one move, orbits and breathes like a hand-held shot; overlapping moves hand over without a jolt. Lines that draw with a hot tip, colour gradients, comet trails and pulses of light that keep flowing; outlines that trace before the fill arrives; points that land with a flash and settle; columns that rise by value; buildings that rise. Optional motion blur. |
+| **Saying it without words** | Sonar pings, a spotlight that closes on a place, ripples to a real radius, a journey strip with stop ticks that fills with the line, an elevation profile, a live scale bar, rolling odometer counters, numbered stop pins — so a video needs little on-screen text. |
 | **Typography** | Captions, titles, notes, counters, date tickers, legends, time bars, pins and labels — with entrance presets (`mask`, `rise`, `blur`, `words`, `chars`, `type`, `track`, `wipe`) and automatic label placement. |
-| **A look** | Background `#151515` by default, drawing on top; three typefaces, a tight accent palette, relief shading, contact shadows under buildings, a little bloom, vignette and grain. Any background works: the whole map palette is derived from it. |
+| **A look** | Background `#151515` by default, drawing on top; a quiet graphite base map with crisp coastlines and shallow-water bands, a ranked road hierarchy, relief that fades by street level, a skyline toned by height with contact shadows, few and clearly ranked labels, atmospheric distance; three typefaces, a tight accent palette, a selective bloom, vignette and grain. Any background works: the whole map palette is derived from it. |
 | **Fast, deterministic** | GPU-rendered in headless Chrome and encoded with NVENC / QuickSync / VideoToolbox. Frames are a pure function of time, so they render in parallel; finished frames are read straight off the GPU as YUV, with no screenshots in between. |
 | **Checks that cost nothing** | `bamba check` reads a scene and reports, in text, what is wrong with it: text off the frame, overlaps, pins the camera never sees, wrong geocoding hits. |
 
@@ -85,15 +86,15 @@ A scene is either a brief (`.json`) or a scene file (`.js`); every command takes
 
 | recipe | makes | brief |
 |---|---|---|
-| `route` | A → B (→ C…) on real roads. Short trips are a 2.5D follow shot; long journeys pin each stop with its km; `terrain: true` is a mountain climb. | `{ "recipe": "route", "stops": ["Lisboa", "Coimbra", "Porto"] }` |
-| `flight` | Great-circle legs on a shaded globe, with a plane and a km counter. | `{ "recipe": "flight", "stops": ["São Paulo", "Lisbon", "Tokyo"] }` |
-| `tour` | The camera visits several places in 2.5D, names each, then shows them all. | `{ "recipe": "tour", "stops": [{ "q": "Allianz Parque, São Paulo", "name": "Allianz Parque", "value": 43713 }, …], "unit": "lugares" }` |
-| `zoom` | One continuous zoom from space to a place. | `{ "recipe": "zoom", "to": "Estádio do Maracanã, Rio de Janeiro" }` |
-| `highlight` | Countries or regions lighting up group by group. | `{ "recipe": "highlight", "groups": [{ "label": "1991", "places": ["BR", "AR", "UY", "PY"] }] }` |
-| `pois` | Every real establishment of a kind in an area, counted. | `{ "recipe": "pois", "area": "Le Marais, Paris", "tags": "amenity=cafe" }` |
-| `orbit` | Orbit over a 2.5D skyline with buildings labelled at roof height. | `{ "recipe": "orbit", "center": "Midtown Manhattan", "landmarks": [{ "q": "Empire State Building, New York", "height": 381 }] }` |
-| `events` | Dated points appearing in time, with a running date and count. | `{ "recipe": "events", "data": "https://…geojson", "fields": { "time": "properties.time" } }` |
-| `compare` | Two or three routes between the same ends, each with its distance. | `{ "recipe": "compare", "routes": [{ "label": "by road", "stops": ["Lisboa", "Porto"] }, { "label": "straight", "arc": ["Lisboa", "Porto"] }] }` |
+| `route` | A → B (→ C…) on real roads. Short trips crane into a 2.5D follow shot; long journeys get a journey strip of the stops with their km; `terrain: true` is a mountain climb. | `{ "recipe": "route", "stops": ["Lisboa", "Coimbra", "Porto"] }` |
+| `flight` | Great-circle legs on a shaded globe, with a plane and a km counter; ends on the whole trip when it fits. | `{ "recipe": "flight", "stops": ["São Paulo", "Lisbon", "Tokyo"] }` |
+| `tour` | The camera visits several places in 2.5D, names each, then shows them all with their values as rising columns. | `{ "recipe": "tour", "stops": [{ "q": "Allianz Parque, São Paulo", "name": "Allianz Parque", "value": 43713 }, …], "unit": "lugares" }` |
+| `zoom` | One continuous zoom from space to a place; step captions arrive at their own scale, the light closes on the place. | `{ "recipe": "zoom", "to": "Estádio do Maracanã, Rio de Janeiro" }` |
+| `highlight` | Countries or regions lighting up group by group; small ones get sonar rings. | `{ "recipe": "highlight", "groups": [{ "label": "1991", "places": ["BR", "AR", "UY", "PY"] }] }` |
+| `pois` | Every real establishment of a kind in an area, counted, then a crane down into the densest spot. | `{ "recipe": "pois", "area": "Le Marais, Paris", "tags": "amenity=cafe" }` |
+| `orbit` | Crane down over a rising 2.5D skyline, then orbit it, with buildings labelled at roof height. | `{ "recipe": "orbit", "center": "Midtown Manhattan", "landmarks": [{ "q": "Empire State Building, New York", "height": 381 }] }` |
+| `events` | Dated points appearing in time, flaring and settling, with a running date and count. | `{ "recipe": "events", "data": "https://…geojson", "fields": { "time": "properties.time" } }` |
+| `compare` | Two or three routes between the same ends racing at one speed, each with its distance. | `{ "recipe": "compare", "routes": [{ "label": "by road", "stops": ["Lisboa", "Porto"] }, { "label": "straight", "arc": ["Lisboa", "Porto"] }] }` |
 
 Every brief also takes `title`, `sub`, `lang`, `accent`, `theme`, `bg`, `duration`, `size`
 (`"vertical"`, `"square"`) and `credit`.

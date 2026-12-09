@@ -15,15 +15,15 @@ node bin/bamba.js render scenes/my-video.json    # → out/my-video.mp4
 
 | recipe | makes | the keys that matter |
 |---|---|---|
-| `route` | A → B (→ C…) on real roads. City trip: 2.5D follow shot. Long journey: stop pins with km. | `stops: ["address" \| [lng,lat], …]`, `names`, `profile: car\|bike\|foot`, `terrain: true` for mountain roads |
-| `flight` | great-circle legs on a globe, plane, km counter | `stops: ["city", …]`, `names`, `subs` (e.g. airport codes) |
-| `tour` | the camera visits several places in 2.5D, naming each, then shows them all | `stops: [{ q: "place, city", name, sub, value }]`, `unit`, `total` |
-| `zoom` | one continuous zoom from space to a place | `to: "place"`, `steps: ["Terra", "Brasil", …]` |
-| `highlight` | countries / regions lighting up group by group | `groups: [{ label, places: ["BR", "Bavaria, Germany", …] }]`, `unit` |
-| `pois` | every real café / museum / station in an area, counted | `area: "Le Marais, Paris"`, `tags: "amenity=cafe"`, `unit` |
-| `orbit` | orbit over a 2.5D skyline with labelled buildings | `center`, `landmarks: [{ q, name, height, sub }]` |
-| `events` | dated points appearing in time (quakes, openings…) | `data: url \| [...]`, `fields: { time, size }`, `unit` |
-| `compare` | 2–3 routes between the same ends, each with its km | `routes: [{ label, stops \| arc \| path }]` |
+| `route` | A → B (→ C…) on real roads. City trip: crane into a 2.5D follow shot. Long journey: stop pins + a journey strip with each stop's km. | `stops: ["address" \| [lng,lat], …]`, `names`, `profile: car\|bike\|foot`, `terrain: true` for mountain roads, `strip` |
+| `flight` | great-circle legs on a globe, plane, km counter; ends on the whole trip when it fits one view | `stops: ["city", …]`, `names`, `subs` (e.g. airport codes) |
+| `tour` | the camera visits several places in 2.5D, naming each; ends on all of them, values as rising columns | `stops: [{ q: "place, city", name, sub, value }]`, `unit`, `total`, `bars` |
+| `zoom` | one continuous zoom from space to a place; each step caption comes in at its own scale | `to: "place"`, `steps: ["Terra", "Brasil", …]` |
+| `highlight` | countries / regions lighting up group by group (small ones get sonar rings) | `groups: [{ label, places: ["BR", "Bavaria, Germany", …] }]`, `unit` |
+| `pois` | every real café / museum / station in an area, counted; light closes on the densest spot, crane down to read names | `area: "Le Marais, Paris"`, `tags: "amenity=cafe"`, `unit` |
+| `orbit` | crane down over a rising 2.5D skyline, then orbit it, buildings labelled at roof height | `center`, `landmarks: [{ q, name, height, sub }]` |
+| `events` | dated points appearing in time; each flares then settles, the biggest get rings | `data: url \| [...]`, `fields: { time, size }`, `unit`, `top` |
+| `compare` | 2–3 routes between the same ends racing at one speed (the shorter arrives first), each with its km | `routes: [{ label, stops \| arc \| path }]`, `race: false` = one after another |
 
 Every brief also takes `title`, `sub`, `lang` (`"pt"`, `"en"`, …: map labels + number format),
 `accent` (`signal amber ice mint rose violet` or `#hex`), `theme` (`ink paper night blueprint`), `bg`,
@@ -58,15 +58,23 @@ cached in `.bamba-cache/`, so only the first run of a scene needs the network.
   then add your own `s.pin(…)`, `s.note(…)`.
 - **Something new?** `bamba new my-scene`, then read only the API you need:
   `bamba help camera` · `line` · `area` · `points` · `pins` · `text` · `data` · `config` · `design`
-  (or the whole reference, `docs/API.md`). `examples/` has ten complete scenes; `examples/briefs/` one brief per recipe.
+  (or the whole reference, `docs/API.md`). `examples/` has complete scenes; `examples/briefs/` one brief per recipe.
+
+**Say it without words.** A graphic device usually beats a caption:
+`s.ping(p)` "here / it happened" · `s.spotlight(p)` "look at this" · `s.routebar(line, { stops })` journey
+progress with stop ticks and km · `line.flow()` a finished route that stays alive · `s.bars(items, { value })`
+values as 2.5D columns · `s.choropleth()` values as colour · `s.ripple(p, { radius })` a real radius ·
+`counter({ roll: true })`. Camera: `crane` for openings and reveals, `breathe()` under every hold, `path` for one
+continuous move through several views, `track(line)` keeps a growing line framed, `offset: [-0.17, 0]` for thirds.
 
 ```js
 // scenes/my-scene.js — the shape of every scene file
-export const config = { duration: 20, lang: 'pt', locale: 'pt-BR' };
+export const config = { duration: 20, buildings: '3d', lang: 'pt', locale: 'pt-BR' };
 export default async (s) => {
   const a = await s.geocode('Marco Zero, Recife');              // real data, cached
   s.camera.set({ center: a, zoom: 12.5 });
-  s.camera.to({ zoom: 15.6, pitch: 55 }, { at: 0.5, dur: 4 });  // everything is declared with `at` (seconds)
+  s.camera.crane({ zoom: 15.6, pitch: 55 }, { at: 0.5, dur: 4 }); // everything is declared with `at` (seconds)
+  s.camera.breathe();                                            // hand-held life, so no frame is frozen
   s.pin(a, 'Marco Zero', { at: 2, sub: 'Recife Antigo' });      // label side is chosen automatically
   s.caption('Onde a cidade começou', { at: 1 });
 };
@@ -75,5 +83,6 @@ export default async (s) => {
 ## 4 · Taste (what recipes already do, and custom scenes must)
 
 The map is the hero: no title cards, no eyebrow-over-headline, no boxes or emoji. Small text in a
-corner, one accent colour, real numbers instead of adjectives, a camera that never fully stops, and
-a 2 s hold at the end. `bamba help design` has the full list.
+corner, one accent colour, real numbers instead of adjectives, a device instead of a sentence where
+one says it, a camera that never fully stops (`breathe` under holds; start the next move before the
+last one lands), and a 2 s hold at the end. `bamba help design` has the full list.

@@ -1,5 +1,77 @@
 # Changelog
 
+## 0.3.0 (unreleased)
+
+More beautiful, more professional films in the same restrained style, that need far less on-screen text.
+
+### Base map
+- A quieter graphite map with a clear hierarchy: crisp coastlines with a soft shallow-water band,
+  road widths by class with one casing pass (bridges lift off the water), city parks that read at
+  street level while large reserves stay a faint tint, borders ranked country › state.
+- Relief is texture on flat maps (strongest at regional scale, gone by street level); with `terrain`
+  it is sculpted by a low key light and a soft fill.
+- 2.5D skylines are toned by height, sit on contact shadows and fade in cleanly; distance dissolves
+  into the background with a soft band of light above the horizon (`post.haze` on steep pitches).
+- Fewer, clearly ranked labels: only the larger countries and cities when zoomed out, towns from 8.5,
+  hoods and villages from 12, lakes 6–14, seas only once close enough.
+- `post.bloom` is a two-octave glow that only thin bright strokes and points pass, not large fills.
+
+### Elements
+- Lines: the fresh stretch runs hot and cools (`heat`); colour gradients along a line
+  (`color: [c1, c2, …]`); comet trails (`trail`); `line.flow()` pulses of light along a drawn line;
+  `s.arcs()` many origin → destination flows, staggered, with ends that pop.
+- Areas: the outline traces with a hot pen and the fill lifts as it lands; soft inner light on dark
+  themes (`inner`); `area.flash()`; `s.choropleth()` (linear/sqrt/log scales, reveal order, seams);
+  `s.ripple()` waves and rings to a real radius in km.
+- Points land with a white-hot flash that cools; `decay` dims them after landing so "now" reads
+  against "before"; per-point `pulse`; `s.bars()` 2.5D columns by value (`heights` for stem pins).
+
+### Overlay
+- Wordless devices: `s.ping()` sonar rings, `s.spotlight()` an iris that closes on a place, an area
+  or a drawing line, pin `kind: 'num'` numbered stops.
+- Journey and measure: `s.routebar()` a strip with stop ticks that fills with the line,
+  `s.profile()` an elevation/value sparkline, `s.scalebar()` a true scale (and north needle).
+- `counter({ roll: true })` odometer digits; movers with cast shadow and halo (`shadow`, `halo`).
+
+### Camera
+- `camera.crane()` descend, tilt up into 2.5D and swing round; `camera.path()` one continuous move
+  through several views (`linger`, `smooth`); `camera.track()` keeps growing lines framed;
+  `camera.breathe()` seeded hand-held life under holds; `offset: [x, y]` for off-centre framing.
+- Moves that overlap hand over from the live state (relative moves add on top), and changes of
+  speed between moves are spread over ±0.5 s (`camera.smooth()`); `glide` (minimum-jerk) is the
+  default ease and `smooth` its symmetric twin.
+- `follow` turns before the road does (`lag`), leads in the direction of travel (`ahead`) and can
+  pull back when the head is fast (`pullBack`); long flies dip toward top-down mid-air (`dip`).
+
+### Recipes
+- Every recipe was re-choreographed with the above, and uses fewer words:
+  - `route`: an establishing hold, then a crane onto the start; city follow pulls back when fast;
+    journeys with 3+ stops get a journey strip with each stop's km instead of km labels on the map
+    (`strip`); rings on arrival; the finished route keeps flowing while the camera holds.
+  - `flight`: follow zoom per leg (short hops no longer show the whole globe); rings on each landing;
+    ends on the whole trip, still flowing, when it fits one view.
+  - `tour`: a crane onto the first stop, slower flights between stops with the turn carried through
+    each hold; the counter carries the number, the pin only the name; the final shot shows values as
+    rising columns topped by their pins (`bars`); the title bookends the film.
+  - `zoom`: step captions arrive as the camera reaches each place's scale (looked up from its
+    outline); the orbit starts before the descent lands; the light closes on the place, whose
+    outline traces itself (parks, districts) or which gets rings (buildings, points).
+  - `highlight`: frames the main body of each place (French Guiana no longer pulls the EU out to the
+    whole world); small newcomers get sonar rings; hand-held life under the static frame.
+  - `pois`: fewer rings (every landing still flashes); the light closes on the densest spot, then the
+    camera cranes down into it.
+  - `orbit`: opens looking down while the city rises, cranes into the tilt and carries the swing
+    into the orbit.
+  - `events`: each event flares and settles (`decay`), only the bigger half rings, the biggest get
+    sonar pings (`top`); sparse data gets larger dots and names.
+  - `compare`: routes race at one speed, so the shorter one visibly arrives first (`race: false` for
+    one after another); rings in each route's colour on arrival; light keeps travelling each route at
+    the same speed during the hold.
+- New optional brief keys: `route.strip`, `tour.bars`, `events.top`, `compare.race`. Existing briefs
+  work unchanged.
+- `templates/scene.js` (`bamba new`) demonstrates the new defaults: `breathe`, `track`, `ping`, `flow`,
+  rolling counter.
+
 ## 0.2.0
 
 ### Fewer tokens per video

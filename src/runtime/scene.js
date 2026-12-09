@@ -7,8 +7,8 @@ import * as geo from './geo.js';
 import * as color from './color.js';
 import { buildStyle, resolveTheme, PALETTE, THEMES } from './style.js';
 import { Camera } from './camera.js';
-import { LineEl, AreaEl, PointsEl, ExtrudeEl } from './layers.js';
-import { Overlay, TextEl, CounterEl, LegendEl, TimebarEl, PinEl, MoverEl, TEXT_IN, TEXT_OUT, ICONS } from './overlay.js';
+import { LineEl, AreaEl, PointsEl, ExtrudeEl, ArcsEl, ChoroplethEl, RippleEl, BarsEl } from './layers.js';
+import { Overlay, TextEl, CounterEl, LegendEl, TimebarEl, RoutebarEl, ScalebarEl, ProfileEl, PinEl, PingEl, SpotlightEl, MoverEl, TEXT_IN, TEXT_OUT, ICONS } from './overlay.js';
 import * as data from './data.js';
 import { recipeFor } from '../recipes/index.js';
 
@@ -89,6 +89,14 @@ export class Scene {
   area(geom, o) { return this._m(new AreaEl(this, geom, o)); }
   points(items, o) { return this._m(new PointsEl(this, items, o)); }
   extrude(geom, o) { return this._m(new ExtrudeEl(this, geom, o)); }
+  /** Many origin → destination flows drawn with a stagger: s.arcs([[from, to], …] | [{ from, to, … }], o). */
+  arcs(pairs, o) { return this._m(new ArcsEl(this, pairs, o)); }
+  /** Regions coloured by value, revealed one by one: s.choropleth(features, { value, colors, order, stagger }). */
+  choropleth(features, o) { return this._m(new ChoroplethEl(this, features, o)); }
+  /** Waves expanding from a point to a real radius in km: s.ripple([lng, lat], { radius, count, rings }). */
+  ripple(center, o) { return this._m(new RippleEl(this, center, o)); }
+  /** Columns rising from points by value (2.5D): s.bars(items, { value, max, size }). */
+  bars(items, o) { return this._m(new BarsEl(this, items, o)); }
   /** Grow the 3D buildings out of the ground (needs config.buildings = '3d'): { at, dur, ease }. */
   buildingsRise(o = {}) { this._bldg = { at: o.at ?? this.t, dur: o.dur ?? 2.5, ease: getEase(o.ease || 'outQuart') }; return this; }
 
@@ -96,6 +104,10 @@ export class Scene {
   pin(lnglat, text, o) { return this._d(new PinEl(this, lnglat, text, o)); }
   label(lnglat, text, o = {}) { return this._d(new PinEl(this, lnglat, text, { kind: 'none', side: 'center', style: 'place', ...o })); }
   mover(line, o) { return this._d(new MoverEl(this, line, o)); }
+  /** Sonar rings at a place: { at, count, every, size, color, width, dot } */
+  ping(lnglat, o) { return this._d(new PingEl(this, lnglat, o)); }
+  /** Dim everything but a soft circle on a place, an area or a drawing line's head: { at, dur, end, radius, dim, feather } */
+  spotlight(target, o) { return this._d(new SpotlightEl(this, target, o)); }
 
   // ---- screen-space DOM ----
   text(str, o) { return this._d(new TextEl(this, str, o)); }
@@ -116,6 +128,12 @@ export class Scene {
   }
   legend(items, o) { return this._d(new LegendEl(this, items, o)); }
   timebar(o) { return this._d(new TimebarEl(this, o)); }
+  /** Journey strip filling with a line's draw: (line, { stops: [{ at: [lng,lat] | 0..1, label, sub }], km, pos, width }) */
+  routebar(line, o) { return this._d(new RoutebarEl(this, line, o)); }
+  /** Scale bar that stays true as the camera moves: { pos, units: 'metric'|'imperial', max, north } */
+  scalebar(o) { return this._d(new ScalebarEl(this, o)); }
+  /** Value sparkline (elevation…) filling with a line's draw: (line, values, { unit, label, pos, width, height }) */
+  profile(line, values, o) { return this._d(new ProfileEl(this, line, values, o)); }
 
   /** Screen position of a coordinate: { x, y, visible }. `alt` (metres) lifts the point off the ground (flat maps only). */
   project(lnglat, alt = 0) {
@@ -125,22 +143,51 @@ export class Scene {
       const w = m[3] * c.x + m[7] * c.y + m[11] * c.z + m[15];
       const x = ((m[0] * c.x + m[4] * c.y + m[8] * c.z + m[12]) / w * 0.5 + 0.5) * this.width;
       const y = (0.5 - (m[1] * c.x + m[5] * c.y + m[9] * c.z + m[13]) / w * 0.5) * this.height;
-      return { x, y, visible: w > 0 && x > -200 && y > -200 && x < this.width + 200 && y < this.height + 200 };
+      return { x, y, visible: w > 0 && x > -200 && y > -200 && x < this.width + 200 && y < this.height + 200, fade: 1 };
     }
     let lng = lnglat[0];
     if (!this.cfg.globe) { const c = this.map.getCenter().lng; while (lng - c > 180) lng -= 360; while (lng - c < -180) lng += 360; } // nearest world copy
     const p = this.map.project([lng, lnglat[1]]);
-    let visible = p.x > -200 && p.y > -200 && p.x < this.width + 200 && p.y < this.height + 200;
+    let visible = p.x > -200 && p.y > -200 && p.x < this.width + 200 && p.y < this.height + 200, fade = 1;
     if (visible && this.cfg.globe) {
       const tr = this._tr();
       if (tr?.isLocationOccluded) visible = !tr.isLocationOccluded(new LngLat(lnglat[0], lnglat[1]));
       else this.warn('globe occlusion test unavailable in this MapLibre build');
+      if (visible) fade = this._limb(lnglat, tr);
+      if (fade <= 0.001) visible = false;
     }
-    return { x: p.x, y: p.y, visible };
+    return { x: p.x, y: p.y, visible, fade };
+  }
+  /**
+   * Globe: 1 on the face of the planet, easing to 0 as a point nears the limb (seen at a grazing angle),
+   * so geo-anchored DOM fades out before the edge instead of being cut by it. 1 on flat maps.
+   */
+  _limb(lnglat, tr = this._tr()) {
+    const g = this._globeness();
+    if (g <= 0 || !tr) return 1;
+    const r = Math.PI / 180, c = this.map.getCenter(), L0 = c.lng * r, B0 = c.lat * r;
+    const R = tr.worldSize / (2 * Math.PI) / Math.cos(B0), q = tr.cameraToCenterDistance / R;
+    const p = (tr.pitch || 0) * r, b = (tr.bearing || 0) * r;
+    const v = (l, B) => [Math.cos(B) * Math.cos(l), Math.cos(B) * Math.sin(l), Math.sin(B)];
+    const n = v(L0, B0), east = [-Math.sin(L0), Math.cos(L0), 0], north = [-Math.sin(B0) * Math.cos(L0), -Math.sin(B0) * Math.sin(L0), Math.cos(B0)];
+    // camera, in globe radii: above the centre point, tilted back by the pitch, against the bearing
+    const P = [0, 1, 2].map((i) => n[i] + q * (Math.cos(p) * n[i] - Math.sin(p) * (Math.cos(b) * north[i] + Math.sin(b) * east[i])));
+    const m = v(lnglat[0] * r, lnglat[1] * r), d = [P[0] - m[0], P[1] - m[1], P[2] - m[2]];
+    const s = (d[0] * m[0] + d[1] * m[1] + d[2] * m[2]) / Math.hypot(...d); // sine of the camera's elevation seen from the point
+    const k = clamp((s - 0.04) / 0.42);
+    return 1 - g * (1 - k * k * (3 - 2 * k));
   }
 
   globeZoomFix(lat, zoom) { return this.cfg.globe ? Math.log2(Math.cos((lat * Math.PI) / 180)) * clamp((7 - zoom) / 2.5) : 0; }
   _tr() { return this.map._camera?._transform || this.map.transform; }
+  /** 0 flat … 1 sphere: how much of the globe is left at the current zoom (globe blends to mercator when close). */
+  _globeness() {
+    if (!this.cfg.globe) return 0;
+    const s = this.map?.style?.projection?.transitionState;
+    if (typeof s === 'number' && isFinite(s)) return clamp(s);
+    const tr = this._tr();
+    return clamp(tr?._projection?._globeness ?? tr?._globeness ?? 1);
+  }
 
   // ---- lifecycle ----
   async mount(stage) {
@@ -151,6 +198,18 @@ export class Scene {
     const tj = await (await fetch(proxied(TILEJSON))).json();
     const style = buildStyle(th, cfg, tj.tiles[0]);
     style.state = { bldg: { default: 1 } };
+    // A pin's label names its place: the base map's own label for that name would peek out from under
+    // it ("Paris" under the "Paris" pin), so those base labels are left out for the whole video.
+    const named = [...new Set(this.domEls.filter((e) => e instanceof PinEl && typeof e.text === 'string' && e.text.trim()).map((e) => e.text.trim().toLowerCase()))];
+    if (named.length) {
+      // any of the feature's names may be the one the pin uses (the map shows "Versalhes", the pin says "Versailles")
+      const keys = [...new Set(['name', 'name:latin', 'name_int', 'name:en', 'name_en', `name:${cfg.lang}`])];
+      const drop = ['!', ['any', ...keys.map((k) => ['in', ['downcase', ['to-string', ['coalesce', ['get', k], '']]], ['literal', named]])]];
+      for (const l of style.layers) {
+        if (l.type !== 'symbol' || !l.id.startsWith('label-') || !l.layout?.['text-field']) continue;
+        l.filter = l.filter ? ['all', l.filter, drop] : drop;
+      }
+    }
     if (cfg.globe) {
       style.projection = { type: 'globe' };
       const atm = cfg.atmosphere ?? 0;
@@ -258,7 +317,7 @@ export class Scene {
       const kind = el.constructor.name.replace('El', '').toLowerCase();
       if (kind === 'mover') return `mover (${String(el.o.icon).slice(0, 12)})`;
       const text = [el.text ?? el.o?.label, el.o?.sub, kind === 'counter' ? el.o?.unit : null].filter((x) => x != null && x !== '').join(' · ');
-      return `${kind} "${String(text).replace(/\n/g, ' ').slice(0, 44)}"`;
+      return text ? `${kind} "${String(text).replace(/\n/g, ' ').slice(0, 44)}"` : kind; // a ping or a bare pin has no text to quote
     };
     const inter = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
     const area = (b) => (b[2] - b[0]) * (b[3] - b[1]);
@@ -289,7 +348,7 @@ export class Scene {
       const t = Math.min(D - 0.01, pin.at + pin.dur);
       this._applyCamera(t);
       const c = this.project(pin.lnglat, pin.o.alt || 0);
-      if (c.x < 0 || c.y < 0 || c.x > W || c.y > H) note('pinoff:' + this.domEls.indexOf(pin), `pin "${pin.text ?? ''}" appears at ${pin.at.toFixed(1)}s outside the frame — the camera is elsewhere then`, t);
+      if (c.x < 0 || c.y < 0 || c.x > W || c.y > H) note('pinoff:' + this.domEls.indexOf(pin), `${name(pin)} appears at ${pin.at.toFixed(1)}s outside the frame — the camera is elsewhere then`, t);
     }
     for (const line of this.mapEls) {
       const d = line.drawSpan?.();
@@ -364,6 +423,7 @@ export class Scene {
     for (const el of this.mapEls) el.dom?.(t);
     for (const el of this.domEls) el.update(t);
     if (this.cfg.globe) this.overlay.globe(this._tr(), this.camera.state(t));
+    this.overlay.horizon(this._tr());
     this.overlay.frame(Math.round(t * this.fps));
     this.overlay.time = t;
     lap('dom');

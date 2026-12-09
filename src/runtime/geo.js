@@ -49,6 +49,25 @@ export function greatCircle(a, b, n = 128) {
   return unwrap(pts);
 }
 
+/**
+ * Curved flow line a → b: a quadratic bow on the map plane, bulging to the left of the direction of travel
+ * by `bend` × the chord (so a → b and b → a sit side by side). n+1 points, longitudes unwrapped.
+ */
+export function bow(a, b, bend = 0.2, n = 64) {
+  let lb = b[0];
+  while (lb - a[0] > 180) lb -= 360;
+  while (lb - a[0] < -180) lb += 360;
+  const [x0, y0, x2, y2] = [mercX(a[0]), mercY(a[1]), mercX(lb), mercY(b[1])];
+  const dx = x2 - x0, dy = y2 - y0;
+  const cx = (x0 + x2) / 2 + dy * bend, cy = (y0 + y2) / 2 - dx * bend; // y grows southwards on the plane
+  const pts = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, u = 1 - t;
+    pts.push([unmercX(u * u * x0 + 2 * u * t * cx + t * t * x2), unmercY(u * u * y0 + 2 * u * t * cy + t * t * y2)]);
+  }
+  return pts;
+}
+
 /** Smooth curve through waypoints (centripetal Catmull-Rom). Use for hand-placed sea/air/historic routes. */
 export function spline(points, perSegment = 24) {
   const P = unwrap(points);
@@ -91,6 +110,20 @@ export function toFC(g) {
   if (g.type === 'Feature') return { type: 'FeatureCollection', features: [g] };
   if (g.geojson) return toFC(g.geojson); // result of s.place()
   return { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: g }] };
+}
+
+/**
+ * Copy of a FeatureCollection with RFC 7946 winding (outer rings counter-clockwise, holes clockwise), so
+ * that "to the right of the outline" always points into the shape (used to light an area from its edge inward).
+ */
+export function rewind(fc) {
+  const signed = (r) => { let s = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) s += (r[i][0] - r[j][0]) * (r[i][1] + r[j][1]); return s; }; // > 0: clockwise
+  const poly = (p) => p.map((r, i) => ((signed(r) > 0) === (i === 0) ? r.slice().reverse() : r));
+  return { ...fc, features: fc.features.map((f) => {
+    const g = f.geometry;
+    if (!g || (g.type !== 'Polygon' && g.type !== 'MultiPolygon')) return f;
+    return { ...f, geometry: { type: g.type, coordinates: g.type === 'Polygon' ? poly(g.coordinates) : g.coordinates.map(poly) } };
+  }) };
 }
 
 const isCoords = (a) => typeof a[0] === 'number' || (Array.isArray(a[0]) && isCoords(a[0]));

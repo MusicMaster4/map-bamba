@@ -19,8 +19,11 @@ export const EASE = {
   inOutSine: (p) => -(Math.cos(Math.PI * p) - 1) / 2,
   outSine: (p) => Math.sin((p * Math.PI) / 2),
   outBack: (p) => 1 + 2.70158 * (p - 1) ** 3 + 1.70158 * (p - 1) ** 2,
-  // Smooth start + long soft landing; the default for camera moves.
-  glide: (p) => (p < 0.5 ? 16 * p ** 5 : 1 - (-2 * p + 2) ** 5 / 2) * 0.35 + cubic.inOut(p) * 0.65,
+  // Minimum-jerk S-curve (10p³-15p⁴+6p⁵): zero speed AND zero acceleration at both ends, peak 1.9× mean.
+  smooth: (p) => p * p * p * (10 + p * (6 * p - 15)),
+  // The default for camera moves: minimum-jerk with the peak a little early and a longer soft landing.
+  // No kick at the start, no dead time at either end (peak speed 1.9× the mean).
+  glide: (p) => p * p * p * (10 + p * (6 * p - 15)) + 5 * (p * (1 - p)) ** 3,
   // Soft overshoot settle; good for pins/dots popping in.
   spring: (p) => 1 - Math.exp(-6.5 * p) * Math.cos(9 * p) * (1 - p),
 };

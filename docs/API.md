@@ -38,16 +38,18 @@ export default async (s) => {
 | `labels` | `'all'` | `'all'` · `'places'` · `'none'` · `{ countries, states, cities, hoods, streets, water, pois }` (only listed keys are on) |
 | `buildings` | `'2d'` | `'3d'` = extruded 2.5D city with contact shadows (use with `pitch`) · `false` |
 | `terrain` | `false` | `1.4` = real 3D relief, exaggerated 1.4× (use with `pitch`) |
-| `hillshade` | `true` | relief shading; number = strength · `false` |
+| `hillshade` | `true` | relief shading; number = strength · `false`. Fades out by street level on flat maps; with `terrain` it stays on and is lit from two directions |
 | `globe` | `false` | spherical Earth (zoom ≲ 5 shows the ball). `graticule: true` adds lat/lng lines |
 | `roads`, `rail`, `boundaries`, `landcover` | `true` | switch map layers off for calmer maps |
 | `lang`, `locale` | `'en'`, `'en-US'` | map label language · number/date formatting |
 | `credit` | `true` | text added before "© OpenStreetMap" (e.g. `'Data: USGS'`); `false` hides it |
 | `fade` | — | `{ in: 0.5, out: 0.6 }` fades the video from / to the background colour |
-| `post` | `{ vignette: 0.3, grain: 0.022, bloom: 0.2 }` | `bloom` = soft light around bright strokes (dark themes); `grainMotion: true` = animated grain |
+| `post` | `{ vignette: 0.3, grain: 0.022, bloom: 0.2 }` | `bloom` = two-octave glow that only thin bright strokes and points pass, not large fills (dark themes); `grainMotion: true` = animated grain; `haze: 1` = horizon haze on steep pitches without terrain (`0` = off) |
 | `scrim`, `margin` | `true`, `72` | soft gradient behind edge text · safe margin |
 
-Map labels exist only in their zoom range: countries ≤ 7 · states 4–9 · cities 3–14 · hoods 11+ · streets 13.5+.
+Map labels exist only in their zoom range: countries ≤ 7 · states 5–9 · cities 3–14 · towns 8.5+ ·
+hoods and villages 12+ · streets 13.5+ · lakes 6–14. When zoomed out, only the larger countries and
+cities are named (the rest appear as you zoom in), and seas are named from zoom 3.
 
 ## Data
 
@@ -80,53 +82,102 @@ s.camera.to({ zoom: '+0.5', bearing: '+30' }, { at: 8, dur: 6 })       // string
 s.camera.follow(line, { zoom: 15.5, pitch: 58, bearing: 'auto' })      // ride the head of a drawing line
 s.camera.orbit({ at: 0, dur: 20, by: 90 })                             // rotate around the centre
 s.camera.drift({ at: 0, dur: 20, zoom: '+0.15' })                      // slow push so a held shot stays alive
+s.camera.path([viewA, viewB, viewC], { at: 2, dur: 12 })               // one continuous move through several views, no stops
+s.camera.track(line, { pitch: 40 })                                    // pull back as the line grows, keeping all of it framed
+s.camera.crane({ center }, { at: 1, dur: 6 })                          // descend from top-down, tilt up into 2.5D, swing round
+s.camera.breathe()                                                     // tiny seeded hand-held wander (whole video by default)
 ```
 
 Zoom: 1–3 world · 4–6 country · 8–10 region · 11–13 city · 14–16 streets · 17+ buildings.
 `pitch` 0 = top-down, 55–65 = cinematic 2.5D (needs `buildings: '3d'` or `terrain`). Moves on
-different properties overlap freely (orbit + zoom). Default ease is `glide`.
+different properties overlap freely (orbit + zoom); a move that starts while another is still
+running takes over smoothly (relative values — `'+6'`, `orbit`, `drift` — add on top of it). Default ease is `glide`. Changes of speed between consecutive moves
+are spread over ±0.5 s (`s.camera.smooth(0.5)`; `0` = raw; a move with `dur: 0` is a hard cut).
+`offset: [x, y]` (any view) places the subject off-centre in fractions of the frame: `[-0.17, 0]` = left third.
+`to`: a fly that zooms out tilts toward top-down mid-air and back (`dip: 0` keeps the pitch);
+over 4+ zoom levels the tilt comes in the second part of a zoom-in.
 `follow` runs for the line's draw time, keeps any property you don't pass, and holds the last
-position until the next `camera.to`. With `bearing: 'auto'` the head sits below centre so the way
-ahead is visible (`ahead: 0.13` = fraction of the frame height; `ahead: 0` centres it).
+position until the next `camera.to`. The camera path and heading are smoothed without lag (it turns
+before the road does; `lag: 0.45` s). `ahead` = lead room in the direction of travel (fraction of the
+frame height; default 0.13 with `bearing: 'auto'`, where the head sits below centre). `pullBack: 0.6`
+zooms out up to 0.6 levels while the head moves fast.
+`path(keys, o)`: keys are views (relative values chain). Time follows on-screen distance; `linger: 0.5`
+slows while passing each key, `smooth: 0.35` rounds the corners (intermediate keys are passed near, not exactly).
+`track(lines, o)`: `padding: 160`, `maxZoom: 15` (how close it starts), `lead: 0.5` s (framing anticipates growth), `pitch`, `bearing`.
+`crane(view, o)`: view defaults `{ zoom: '+1.6', pitch: 60, bearing: '+35' }`, `dur: 5`; zoom lands at 80 %, the tilt starts at 30 %.
+`breathe({ at, dur, amount: 1, seed: 1 })`: ±7 px, ±0.25°, ±0.01 zoom — use under holds instead of a frozen frame.
 `fit` ignores pitch: when tilted, pass `center` + `zoom`, or add `zoomOffset: 0.5`.
 
-## Line
+## Line · arcs
 
 ```js
 const line = s.line(geom, { color, width: 5, glow: 0.8 })   // geom: coords | Feature | route | arc
-line.draw({ at: 2, dur: 8 })          // draws itself (ease 'inOutSine'; ease: 'linear' = constant speed). A soft light rides the tip.
+line.draw({ at: 2, dur: 8 })          // draws itself (ease 'inOutSine'; ease: 'linear' = constant speed). The fresh stretch runs hot and cools.
                                       // line.draw({ to: 0.5 }) then again later to continue. Without draw() the line fades in at `at`.
 line.erase({ at: 14, dur: 2 })        // tail chases head
+line.flow({ at: 6, count: 4, dur: 3 })   // pulses of light running along the drawn line (traffic, shipping, a pipeline)
 line.timeAt([lng, lat])               // WHEN the drawing head reaches a place (or a 0..1 fraction) → `at` for pins along a route
 line.kmAt([lng, lat])                 // distance from the start to that place · line.km total
 line.progress(t)                      // fraction drawn at time t, 0..1 · line.headAt(t) → [lng, lat]
 ```
 
 Options: `dash: [2, 2]` ([on, off] in line widths) · `glow` 0–1 · `core: false` (no light filament) ·
-`head: false` (no tip light) · `casing` · `opacity` · `slot`.
+`head: false` (no tip light) · `heat: 0` (no hot tip; 0–1) · `casing` · `opacity` · `slot`.
+- `color: [s.c.ice, s.c.violet, s.c.rose]` spreads colours along the path (start → end); or `(f) => colour`, f = 0..1.
+- `trail: 1.5`: a comet — the path fades out behind the head over 1.5 s of travel and is gone after the draw;
+  `trail: { dur: 1.5, keep: 0.2 }` leaves the path at 20 %.
+- `flow` options: `count` (pulses on the line) · `dur` (s for one to cross it) · `length: 0.5` (of the gap) ·
+  `color` · `reverse` · `dim: 0.45` (the path steps back while light flows) · `end`.
+- Colour gradients, `trail` and `flow` need one continuous path (not a multi-part geometry).
+
 `slot` places map elements in the layer stack: `'low'` (under water & roads — default for areas) ·
 `'mid'` (over roads) · `'top'` (under labels — default for lines/points) · `'over'`.
 
-## Area
+```js
+s.arcs([[from, to], …] | [{ from, to, …data }], {   // many origin → destination flows, staggered
+  at: 1, stagger: 0.12, dur: 1.6,                   // at / dur may be (d, i) => seconds
+  width: (d) => 0.8 + d.v * 0.3, color, opacity,    // numbers or (d, i) => value
+  curve: 0.22,                                      // bow to the left of travel (0 = straight) · 'great' = great circle (globe default)
+  trail: { dur: 1.2, keep: 0.25 }, glow: 0.7, ends: true,   // ends: dot at each origin, ring pops where an arc lands
+})
+```
+
+## Area · choropleth · ripple
 
 ```js
 s.area(geom, { color, fill: 0.3, stroke: true, strokeWidth: 1.6, hatch: true, glow: 0.7, at, end })
   .frames([{ at: 2, data: geojsonA }, { at: 2.1, data: geojsonB }, …])    // time-varying shape (front lines, floods, growth)
+area.flash({ at: 7 })                 // a brief flare to point at an area already on screen ({ at, dur: 1.4, strength: 1 })
 ```
 
-By default the outline traces itself and the fill follows (`in: 'draw'`); `in: 'fade'` just fades.
-`hatch: { spacing, width, opacity }` for a diagonal pattern; `dash` for a dashed outline.
+By default the outline traces itself with a hot pen and the fill follows, lifting briefly as it lands (`in: 'draw'`);
+`in: 'fade'` just fades. `hatch: { spacing, width, opacity }` for a diagonal pattern; `dash` for a dashed outline.
+On dark themes the area is lit softly from its edge inward (`inner: 0`–`1`, `inner: false` to switch off; off by default with `frames`).
 
-## Points
+```js
+s.choropleth(features, {              // Feature[] | FeatureCollection | await s.countries(...)
+  value: 'pop',                       // property name or (feature, i) => number
+  colors: [low, high],                // 2+ colours; default: dim accent → accent
+  scale: 'log', domain: [min, max],   // 'linear' (default) | 'sqrt' | 'log'
+  at: 1, stagger: 0.06, order: 'west',   // reveal order: west east north south value none, or (a, b) => n
+})                                    // each region lands with a flare on its edge; seams in the background colour
+s.ripple([lng, lat], { radius: 600, at: 1, count: 3, every: 0.8, dur: 2.4, rings: [200, 400, 600] })
+                                      // waves to a real radius in km; rings (km list, n, or true) light up as the first wave passes
+```
+
+## Points · bars
 
 ```js
 s.points(items, {                     // items: [[lng,lat]] | [{lng, lat, …}] | GeoJSON points
   at: (d, i) => 2 + i * 0.02,         // per-point appear time (or a number + `stagger`)
   size: (d) => 3 + d.mag, color: (d) => …,   // numbers or functions
-  pulse: true, glow: 0.8,             // ring burst on appear, soft halo
+  pulse: true, glow: 0.8,             // ring burst on appear (seconds, or (d) => seconds | 0 for only some), soft halo
+  decay: 4,                           // dims to 35 % over 4 s after landing: "now" reads against "before" ({ dur, to })
   label: 'name', labelMinZoom: 15,    // real names next to dots (collision-aware)
-})
+})                                    // a point lands with a white-hot flash that cools to its colour (flash: false to skip)
 s.extrude(geom, { height: 381, color, at, dur })      // 3D block growing from the ground (a footprint from s.place)
+s.bars(items, { value: 'pop', at: 2, stagger: 0.05 })  // columns rising by value (2.5D, use pitch): max (m, tallest), size (km),
+                                                       // shape 'square' | 'round', color, scale, domain · bars.heights[i] → alt for a stem pin
 s.buildingsRise({ at: 0.2, dur: 2.5 })                // the whole 3D city grows in
 ```
 
@@ -138,11 +189,16 @@ s.label([lng, lat], 'PLACE DES VOSGES', { at: 3, style: 'place' })         // te
 s.pin(p, 'Canal de Suez', { offset: [70, -60], style: 'note' })            // label displaced with a leader line
 s.pin(p, 'Empire State', { kind: 'stem', alt: 381, sub: '381 m · 1931' })  // alt = metres above ground (roof labels)
 s.mover(line, { icon: 'plane', size: 44 })                                 // rides the line as it draws; rotates to heading
+s.pin(p, 'Louvre', { kind: 'num', at: line.timeAt(p) })                    // numbered stop: 1, 2, 3… in creation order (or n: 7)
+s.ping(p, { at: 4 })                                                       // sonar rings: "it happened here", no words
+s.spotlight(p, { at: 8, end: 12, radius: 180 })                            // dim the frame except a soft circle on p
 ```
 
-- `kind`: `dot` · `ring` · `pulse` (radiating) · `stem` (vertical leader, label on top — best in 2.5D) · `none`
+- `kind`: `dot` · `ring` · `pulse` (radiating) · `stem` (vertical leader, label on top — best in 2.5D) · `num` (numbered disc, `n`) · `none`
+- `ping`: `count: 3` rings, `every: 0.55` s apart, `size: 150` px across, `dur: 1.8` (one ring's life), `width: 2`, `dot: true` (centre dot), `color`. `count: Infinity` + `end` repeats.
+- `spotlight(target)`: `target` = `[lng, lat]`, a geometry/place (circle fits its box), or a line (follows its drawing head). `radius` px (default 190, or fitted), `dim: 0.62` (0.26 on light themes), `feather: 0.6`, `color`, `dur: 1.2` (the iris closes in), `end`.
 - `side`: `right` `left` `top` `bottom` `center` (omit it: the clearest side is picked) · `style`: `city` · `place` (spaced caps) · `water` (serif italic) · `note` · `tag` (mono)
-- `icon`: `plane` · `arrow` · `ship` · `car` · `dot`, or an SVG string (48×48, pointing up). `end` hides it.
+- `icon`: `plane` · `arrow` · `ship` · `car` · `dot`, or an SVG string (48×48, pointing up). `end` hides it. `shadow: false`, `halo: false` to drop the cast shadow / outline.
 - Bigger label: `textSize: 30` (default 25; `sub` scales with it). Pins stay until `end`.
 - Pins along a route: `s.pin(p, name, { at: line.timeAt(p), sub: `km ${Math.round(line.kmAt(p))}` })`.
 
@@ -160,16 +216,24 @@ s.ticker({ value: (t) => items.filter((d) => d.t <= t).length, unit: 'cafés', p
 s.date({ from: '2022-02-24', to: '2026-11-01', at: 2, dur: 15, pos: 'tl', format: { month: 'short', year: 'numeric' } })
 s.legend([{ color: s.c.signal, label: 'Ocupado', kind: 'fill' }], { pos: 'bl', at: 1 })      // kind: fill hatch line dash dot
 s.timebar({ from: '2022-04-01', to: '2026-11-01', at: 2, dur: 15, marks: [{ at: '2023-05-20', label: 'Bakhmut' }] })
+s.counter({ follow: line, unit: 'km', decimals: 1, roll: true })  // rolling (odometer) digits
+s.routebar(line, { stops: [{ at: A, label: 'Paris' }, { at: B, label: 'Turim' }, { at: C, label: 'Roma' }], km: true })   // journey strip
+s.profile(line, elevations, { unit: 'm', label: 'Altitude', pos: 'bl' })   // sparkline that fills with the line
+s.scalebar({ pos: 'bl', north: true })                           // true scale at the centre, follows zoom
 ```
 
 - `style`: `caption` (38px) · `title` (68px) · `note` (24px) · `serif` (italic) · `quote` · `mono`
 - `in`: `rise` (default) · `mask` · `fade` · `blur` · `words` · `chars` · `type` · `track` · `wipe` · `none` — `out`: `fade` · `blur` · `drop` · `wipe`
 - also: `size`, `color`, `weight`, `upper`, `tracking`, `font: 'sans'|'serif'|'mono'`, `italic`, `width` (wrap), `align`, `offset: [x, y]`, `plate: false`
 - Text that takes turns in one corner: end each `outDur + 0.1` s before the next `at`, or they stack for a moment.
+- `routebar(line)`: a hairline under the shot (`pos: 'b'`, `width: 900`) filling as the line draws; each stop ticks on when the head passes. `stops[].at` = `[lng, lat]` (snapped) or 0..1, `label`, `sub`; `km: true` writes the distance under each. Crowded labels alternate above/below. Replaces captions on journeys.
+- `profile(line, values)`: `values` = numbers spaced evenly along the line, or `[km, value]` pairs. `width: 440`, `height: 72`, `unit`, `label`, `decimals`, `fill: 0.22`, `min`/`max`, `readout: false` (no value above the head).
+- `scalebar`: `units: 'metric'|'imperial'`, `max: 150` (longest bar, px), `north: true` adds a needle that turns with `bearing`.
 
 ## Ease
 
-`glide` (camera default) · `inOut` `in` `out` · `inOutSine` `outSine` · `inOutCubic` `outCubic` ·
+`glide` (camera default: minimum-jerk, no kick at the start, long soft landing) · `smooth` (symmetric minimum-jerk) ·
+`inOut` `in` `out` · `inOutSine` `outSine` · `inOutCubic` `outCubic` ·
 `outQuart` `outQuint` `outExpo` · `outBack` `spring` (overshoot) · `linear`, or any `(p) => p`.
 
 ## Design rules
