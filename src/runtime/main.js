@@ -43,7 +43,7 @@ async function boot() {
     seek: (t) => scene.seek(t),
     settle: (t) => scene.settle(t),
     keyTimes: (n) => scene.keyTimes(n),
-    audit: () => scene.audit(),
+    audit: (o) => scene.audit(o),
     frame: (t, settle, url, blur, dt) => scene.frame(t, settle, url, blur, dt),
     fast: !!scene.overlay.comp, pixfmt: scene.overlay.yuv ? 'yuv420p' : 'rgba', // true when frames can be read straight from the compositing canvas
     gpu: (() => { try { const gl = scene.map.painter.context.gl; const ext = gl.getExtension('WEBGL_debug_renderer_info'); return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); } catch { return 'unknown'; } })(),

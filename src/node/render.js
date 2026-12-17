@@ -260,7 +260,7 @@ export async function sheet(sceneFile, opts = {}) {
     const n = opts.n || 9;
     // the moments worth seeing (each snapped to where something has just arrived), and a text check of the scene
     const times = opts.times || (await s.page.evaluate((n) => window.__bamba.keyTimes(n), n));
-    const { issues } = await s.page.evaluate(() => window.__bamba.audit());
+    const { issues } = await s.page.evaluate((o) => window.__bamba.audit(o), { deep: !!opts.deep }); // --deep: the page is already at scale 0.5
     const shots = [];
     for (const t of times) shots.push((await grab(s, t, 'jpeg', true)).toString('base64'));
     await s.ctx.close();
@@ -275,7 +275,7 @@ export async function sheet(sceneFile, opts = {}) {
   }
 }
 
-/** Text-only check of a scene: { issues: string[], timeline: string[], info }. No frames are rendered. */
+/** Check of a scene: { issues: string[], findings, timeline: string[], info }. No frames are rendered unless opts.deep. */
 export async function check(sceneFile, opts = {}) {
   const workDir = opts.cwd || process.cwd();
   const { rel } = sceneRelPath(sceneFile, workDir);
@@ -283,9 +283,13 @@ export async function check(sceneFile, opts = {}) {
   const server = await startServer({ workDir, offline: opts.offline });
   const browser = await launchBrowser();
   try {
-    const s = await openScene(browser, server.origin, rel, { scale: 0.25, onLog: logger(opts, warnings), query: '&lazy=1' });
-    const r = await s.page.evaluate(() => window.__bamba.audit());
-    return { ...r, info: s.info, warnings: [...warnings] };
+    // text checks need no pixels, so the page is tiny; the deep ones read frames back and get a little more
+    const s = await openScene(browser, server.origin, rel, { scale: opts.deep ? 0.5 : 0.25, onLog: logger(opts, warnings), query: '&lazy=1' });
+    const t0 = Date.now();
+    const pxdebug = !!process.env.BAMBA_PXDEBUG;
+    const r = await s.page.evaluate((o) => window.__bamba.audit(o), { deep: !!opts.deep, pxdebug });
+    if (pxdebug) for (const l of (await s.page.evaluate(() => window.__pxdebug || []))) console.error('  px ' + l);
+    return { ...r, info: s.info, warnings: [...warnings], seconds: (Date.now() - t0) / 1000 };
   } finally {
     await browser.close().catch(() => {});
     await server.close();

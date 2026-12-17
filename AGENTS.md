@@ -39,9 +39,16 @@ Write on-screen text in the viewer's language and pass real names: `names`, `tit
 
 ## 2 · Checking without spending tokens
 
-1. `bamba check <scene>` — always. It finds text that leaves the frame or collides, pins that appear
-   off-camera, lines drawn outside the shot; it prints what each place name was resolved to and the
-   timeline. Fix what it lists.
+1. `bamba check <scene>` — always. It reports, by level, what is wrong and what to do about it:
+   `error` (broken on screen: text or a label cut by the frame, an element that never shows),
+   `warn` (a viewer would notice: labels overlapping — also after the camera moves —, a camera move too
+   fast to follow or a jolt between moves, a frozen frame, text gone before it can be read) and `hint`
+   (taste: no hold at the end, crowded entrances, dead air). It also prints what each place name was
+   resolved to and the timeline. Fix errors and warnings, read the hints. `--strict` exits 2 on any
+   error or warning; `--json` for scripts.
+   `bamba check <scene> --deep` once the plain check is clean: it renders a few small frames and
+   measures them — text that is hard to read against what is behind it, text on the scene's own lines,
+   empty frames, anything that pops in without an entrance (3–10 s more).
 2. `bamba sheet <scene>` — once, when you want to *see* it: 9 key moments in one 1568 px image
    (`--times 3,9.5` to choose). It prints the same problem list.
 3. `bamba still <scene> -t 7.5` — only to judge small text or one detail at full resolution.
@@ -66,6 +73,17 @@ progress with stop ticks and km · `line.flow()` a finished route that stays ali
 values as 2.5D columns · `s.choropleth()` values as colour · `s.ripple(p, { radius })` a real radius ·
 `counter({ roll: true })`. Camera: `crane` for openings and reveals, `breathe()` under every hold, `path` for one
 continuous move through several views, `track(line)` keeps a growing line framed, `offset: [-0.17, 0]` for thirds.
+
+**The hand-made layer** (each has an example in `examples/16…23`; `bamba help <topic>`):
+`s.mark(pin)` a pen loop / underline / cross, `s.arrow({ offset }, pin, { label })` a pen arrow with a note,
+`s.measure(a, b)` a ruled line with the true distance (`annotations`) · `s.thrust(path)` the tapered arrow of
+an advance, a migration, a storm · `s.daylight({ from, to })` the night side of the Earth as time runs (`thrust`) ·
+`s.pathText(line, 'Rio …')` a name set along its river or road, `s.areaLabel(place, 'Bahia')` spaced capitals
+across a region (`lettering`) · `s.heat(points)` and `s.hexbin(points, { height })` for "where is it dense?"
+(`density`) · `s.locator()` a small "where in the world" inset, `s.ramp(choropleth)` the legend of a colour
+scale (`locator`) · camera `follow(line, { bank })`, `dolly({ fov })`, `shake()`, `cut(view)` (`camera`) ·
+`post: { tiltShift, grade, letterbox }` and `s.transition({ at, kind: 'dip' })` over a cut (`look`).
+One or two of these per film, where they say something: a film with six arrows is slop.
 
 ```js
 // scenes/my-scene.js — the shape of every scene file

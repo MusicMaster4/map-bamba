@@ -11,13 +11,15 @@ const HELP = `map-bamba — map animations from a few lines
 
   bamba recipes                          list the recipes (one-brief videos)
   bamba brief  <recipe> [name]           show a recipe's keys + example; with a name, write scenes/<name>.json
-  bamba check  <scene>                   text report: problems found + timeline (no image to read)
-  bamba sheet  <scene> [-n 9] [--times 1,5,12]   contact sheet JPG of the key moments (+ the same problem list)
+  bamba check  <scene> [--deep] [--strict] [--json] [--all]
+                                         text report: problems found + timeline (no image to read)
+                                         --deep adds the checks that need pixels · --strict exits 2 on errors/warnings
+  bamba sheet  <scene> [-n 9] [--times 1,5,12] [--deep]   contact sheet JPG of the key moments (+ the same problem list)
   bamba still  <scene> -t 4.5[,9]        full-resolution PNG frame(s)
   bamba render <scene> [-o out.mp4] [--scale 2] [--fps 60] [--from s --to s] [--blur 8] [--crf 23] [--draft]
   bamba eject  <brief.json> [out.js]     turn a brief into an editable scene file
   bamba new    <name>                    blank scene file from the template
-  bamba help   [topic]                   API reference by topic: camera line area points pins text data config ease design
+  bamba help   [topic]                   API reference by topic: camera line area thrust points density pins annotations lettering text locator look checks data config ease design
   bamba preview <scene>                  live scrubber in your browser
   bamba doctor                           check Chrome / GPU / ffmpeg / network
 
@@ -34,7 +36,14 @@ for (let i = 0; i < args.length; i++) {
 const num = (v, d) => (v === undefined || v === true ? d : Number(v));
 const log = (s) => console.log(s);
 const rel = (f) => path.relative(process.cwd(), f).replace(/\\/g, '/');
-const printIssues = (issues) => { if (!issues) return; log(issues.length ? `check: ${issues.length} thing${issues.length > 1 ? 's' : ''} to look at\n${issues.slice(0, 12).map((i) => '  ' + i).join('\n')}` : 'check: no problems found'); };
+const printIssues = (issues, all = !!flags.all) => {
+  if (!issues) return;
+  if (!issues.length) return log('check: no problems found');
+  const n = (lv) => issues.filter((i) => i.startsWith(lv)).length;
+  const parts = [[n('error'), 'error'], [n('warn'), 'warning'], [n('hint'), 'hint']].filter((x) => x[0]).map(([k, w]) => `${k} ${w}${k > 1 ? 's' : ''}`);
+  const max = all ? Infinity : 24;
+  log(`check: ${parts.join(', ')}\n${issues.slice(0, max).map((i) => '  ' + i).join('\n')}${issues.length > max ? `\n  … ${issues.length - max} more (--all)` : ''}`);
+};
 
 async function main() {
   if (!cmd || flags.h || (cmd === 'help' && !pos.length)) return log(HELP);
@@ -96,13 +105,21 @@ async function main() {
   const scene = pos[0];
   if (!scene) throw new Error(`Missing scene file.\n\n${HELP}`);
   if (cmd === 'check') {
-    const r = await R.check(scene, common);
-    printIssues(r.issues);
-    if (r.places?.length) log(`places looked up:\n${r.places.map((l) => '  ' + l).join('\n')}`);
-    return log(`timeline (${r.info.duration}s, ${r.info.width}×${r.info.height}):\n${r.timeline.map((l) => '  ' + l).join('\n')}`);
+    const r = await R.check(scene, { ...common, deep: !!flags.deep });
+    // --strict: exit code 2 when anything at level error or warn was found (for scripts and agents)
+    const bad = flags.strict && r.findings.some((f) => f.level !== 'hint');
+    if (flags.json) log(JSON.stringify({ findings: r.findings, places: r.places, timeline: r.timeline, info: { duration: r.info.duration, width: r.info.width, height: r.info.height, fps: r.info.fps } }, null, 2));
+    else {
+      printIssues(r.issues);
+      if (flags.deep) log(`deep check: frames rendered and measured in ${r.seconds.toFixed(1)}s`);
+      if (r.places?.length) log(`places looked up:\n${r.places.map((l) => '  ' + l).join('\n')}`);
+      log(`timeline (${r.info.duration}s, ${r.info.width}×${r.info.height}):\n${r.timeline.map((l) => '  ' + l).join('\n')}`);
+    }
+    if (bad) process.exit(2);
+    return;
   }
   if (cmd === 'sheet') {
-    const r = await R.sheet(scene, { ...common, n: num(flags.n, 9), cols: num(flags.cols, 3), out: flags.o, times: flags.times ? String(flags.times).split(',').map(Number) : undefined, scale: num(flags.scale, 0.5), width: flags.width ? num(flags.width) : undefined });
+    const r = await R.sheet(scene, { ...common, n: num(flags.n, 9), cols: num(flags.cols, 3), out: flags.o, times: flags.times ? String(flags.times).split(',').map(Number) : undefined, scale: num(flags.scale, 0.5), width: flags.width ? num(flags.width) : undefined, deep: !!flags.deep });
     log(`sheet → ${rel(r.out)}   (${r.times.length} frames: ${r.times.map((t) => t + 's').join(' ')})`);
     return printIssues(r.issues);
   }
