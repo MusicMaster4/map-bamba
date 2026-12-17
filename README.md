@@ -50,7 +50,8 @@ not fit, the same result is ~20 lines of scene code with the full API.
 | **Typography** | Captions, titles, notes, counters, date tickers, legends, time bars, pins and labels — with entrance presets (`mask`, `rise`, `blur`, `words`, `chars`, `type`, `track`, `wipe`) and automatic label placement. |
 | **A look** | Background `#151515` by default, drawing on top; a quiet graphite base map with crisp coastlines and shallow-water bands, a ranked road hierarchy, relief that fades by street level, a skyline toned by height with contact shadows, few and clearly ranked labels, atmospheric distance; three typefaces, a tight accent palette, a selective bloom, vignette and grain. Any background works: the whole map palette is derived from it. |
 | **Fast, deterministic** | GPU-rendered in headless Chrome and encoded with NVENC / QuickSync / VideoToolbox. Frames are a pure function of time, so they render in parallel; finished frames are read straight off the GPU as YUV, with no screenshots in between. |
-| **Checks that cost nothing** | `bamba check` reads a scene and reports, in text, what is wrong with it: text off the frame, overlaps, pins the camera never sees, wrong geocoding hits. |
+| **The hand-made layer** | The editor's pen (`s.mark` loops and underlines, `s.arrow` with a note, `s.measure` with the true distance), tapered thrust arrows, the night side of the Earth, a river's name set along the river and regions named in spaced capitals, heat surfaces and hex columns, a locator inset, a gradient legend; a camera that banks into turns, dolly-zooms, takes a hit and cuts; tilt-shift, grades, letterbox and transitions. All opt-in. |
+| **Checks that cost nothing** | `bamba check` reads a scene and reports, in text and by severity, what is wrong with it and how to fix it: text or labels cut by the frame, labels that collide once the camera moves, pins the camera never sees, a camera too fast to follow, jolts, frozen frames, text gone before it can be read, wrong geocoding hits. `--deep` measures a few rendered frames too: legibility against the real background, empty frames, pops. |
 
 ## Quick start
 
@@ -72,7 +73,7 @@ node bin/bamba.js render scenes/my-video.json     # → out/my-video.mp4
 | command | what it does |
 |---|---|
 | `bamba recipes` · `bamba brief <recipe> [name]` | List recipes · show a recipe's keys and example (and write `scenes/<name>.json`). |
-| `bamba check <scene>` | Text-only check: problems found, what each place name resolved to, the timeline. |
+| `bamba check <scene>` | Text-only check: findings by level (`error` / `warn` / `hint`), what each place name resolved to, the timeline. `--deep` adds the checks that need pixels, `--strict` exits 2 on errors or warnings, `--json` for scripts. |
 | `bamba sheet <scene>` | Contact sheet: the 9 key moments in one image (`-n 12`, `--times 2,8,15`), plus the same problem list. |
 | `bamba still <scene> -t 7.5` | One full-resolution PNG. |
 | `bamba render <scene>` | The video. `--scale 2` for 4K, `--fps 60`, `--from 4 --to 8`, `--blur 8` (motion blur, experimental), `--crf 18`. |
@@ -128,6 +129,29 @@ framework. Sources are in [`examples/`](examples); the rendered videos are attac
 </tr>
 </table>
 
+### The hand-made layer (0.4)
+
+Eight more scenes, one per new device. Sources in [`examples/`](examples) (`16`–`23`).
+
+<table>
+<tr>
+<td width="50%"><a href="examples/16-ponta-do-seixas.js"><img src="docs/examples/16-ponta-do-seixas.jpg"></a><br><b>16 · The easternmost point of the Americas</b><br>Pen annotations: a loop, an arrow with a note, a ruled line with the true distance to Africa.</td>
+<td width="50%"><a href="examples/17-dia-d.js"><img src="docs/examples/17-dia-d.jpg"></a><br><b>17 · D-Day</b><br>Five tapered thrust arrows landing in the order of the real first waves.</td>
+</tr>
+<tr>
+<td><a href="examples/18-solsticio.js"><img src="docs/examples/18-solsticio.jpg"></a><br><b>18 · The June solstice</b><br>24 hours of night sweeping the globe; it never reaches the Arctic Circle.</td>
+<td><a href="examples/19-roraima-locator.js"><img src="docs/examples/19-roraima-locator.jpg"></a><br><b>19 · Roraima</b><br>A choropleth with its gradient legend, then a locator inset while the camera goes down to Boa Vista.</td>
+</tr>
+<tr>
+<td><a href="examples/20-velho-chico.js"><img src="docs/examples/20-velho-chico.jpg"></a><br><b>20 · The São Francisco river</b><br>Atlas lettering: the river's name written along it, the states in spaced capitals.</td>
+<td><a href="examples/21-terremoto-turquia.js"><img src="docs/examples/21-terremoto-turquia.jpg"></a><br><b>21 · The 2023 Kahramanmaraş earthquake</b><br>The frame takes the hit, a banked follow along the fault, a cut and a dolly zoom on real terrain.</td>
+</tr>
+<tr>
+<td><a href="examples/22-recorde-altura.js"><img src="docs/examples/22-recorde-altura.jpg"></a><br><b>22 · Brazil's tallest buildings</b><br>Tilt-shift, a warm grade, scope letterbox and a dip over the cut between two cities.</td>
+<td><a href="examples/23-bares-sp.js"><img src="docs/examples/23-bares-sp.jpg"></a><br><b>23 · Where São Paulo eats and drinks</b><br>1,354 bars and restaurants as a heat surface, then as hex columns in 2.5D.</td>
+</tr>
+</table>
+
 ## For AI agents
 
 Hand this repository to an agent with one sentence ("a 20 s video of the Camino de Santiago with
@@ -139,9 +163,11 @@ What keeps it cheap in tokens:
 
 - **A brief instead of code.** Most requests are five to ten lines of JSON; the art direction
   (camera, timing, typography, label placement) is already in the recipe.
-- **Text checks before images.** `bamba check` answers "is anything wrong?" in a few lines of text:
-  overlaps, text off the frame, pins the camera misses, what each address was geocoded to, and the
-  timeline. An image is only needed to judge taste.
+- **Text checks before images.** `bamba check` answers "is anything wrong?" in a few lines of text,
+  by severity and with the remedy: overlaps (also after the camera moves), text off the frame, pins the
+  camera misses, a camera too fast to follow, frozen frames, text gone before it can be read, what each
+  address was geocoded to, and the timeline. `--deep` measures legibility and pops on a few rendered
+  frames. An image is only needed to judge taste.
 - **One image when you do look.** `bamba sheet` puts the nine most telling moments (not nine evenly
   spaced ones) into a single image sized for vision models.
 
@@ -218,6 +244,9 @@ RTX 3070, with nothing else using the GPU, each pair run back to back (`node scr
 | 09 Earthquakes | 26.2 s | 11.9 s | 2.2× |
 | 10 Earth to Maracanã | 33.0 s | 13.0 s | 2.5× |
 | **all ten** | **329.7 s** | **134.3 s** | **2.45×** |
+
+The 0.4 devices are opt-in and cost nothing when unused: the fifteen existing examples rendered in
+247.3 s before them and 238.6 s after (same machine, pairs run back to back; the difference is noise).
 
 The encoder settings did not change (NVENC, slowest preset, same quality target), and the encoder
 is now the limit: it tops out near 85 frames per second at that preset. Against a lossless

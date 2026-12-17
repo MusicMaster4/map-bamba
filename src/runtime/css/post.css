@@ -1,0 +1,13 @@
+/* post.js — transitions and letterbox */
+.b-trans-layer, .b-trans { position: absolute; inset: 0; pointer-events: none; }
+
+/* scope letterbox: bars over everything; the screen grid, scrims, vignette and credit move inside the picture */
+.lb-bar { position: absolute; left: 0; right: 0; height: var(--lb); background: #000; }
+.lb-t { top: 0; }
+.lb-b { bottom: 0; }
+.lb .a-tl, .lb .a-t, .lb .a-tr { top: calc(var(--m) + var(--lb)); }
+.lb .a-bl, .lb .a-b, .lb .a-br { bottom: calc(var(--m) + var(--lb)); }
+.lb .scrim-t { top: var(--lb); height: 26%; }
+.lb .scrim-b { bottom: var(--lb); height: 32%; }
+.lb .vignette { top: var(--lb); bottom: var(--lb); }
+.lb .credit { bottom: calc(var(--lb) + var(--u) * 20px); }

@@ -1,5 +1,67 @@
 # Changelog
 
+## 0.4.0 (unreleased)
+
+The hand-made layer, and checks that judge a film the way an editor would. Everything new is opt-in:
+a scene that uses none of it renders exactly as before, at the same speed.
+
+### Checks
+- Findings now have a level (`error` · `warn` · `hint`), a time range and a remedy. `bamba check --strict`
+  exits 2 on any error or warning; `--json` prints the findings as data; `--all` lists every one.
+- **Layout**: map labels against each other, the frame edge, the safe margin, other pins' dots, movers and
+  the credit line, for as long as they are on screen (not only when they appear); elements that can never
+  be seen (`at` after the end, `end` before `at`, never in frame, always behind the globe); pins on screen
+  too briefly; movers travelling off-frame.
+- **Motion and pacing**, from the timeline alone: a camera too fast to follow, jolts between moves, frozen
+  frames, ending mid-move or without a hold; reading time for every text and label, flashes, labels
+  arriving mid-whip, lines drawn faster than the eye, crowded entrances, dead air, lines or counters still
+  running on the last frame, more than three accent colours.
+- **`bamba check --deep`** renders a few small frames and measures them: text legibility against what is
+  really behind it (halos, plates and scrims included), text on the scene's own lines, empty frames,
+  anything that pops in or out in one frame (each entrance and exit rendered in isolation), frozen and
+  washed-out frames. 3–10 s for a 20 s scene; `bamba sheet --deep` prints them with the sheet.
+- Automatic label placement scores each side over the label's whole life, so labels no longer collide
+  after the camera moves; it also keeps clear of the credit line and the safe margin.
+- `examples/extras/audit-layout.js`, `audit-motion.js`, `audit-pixels.js`: scenes broken on purpose, one
+  instance of every finding.
+
+### Hand-drawn annotations
+- `s.mark()` a pen loop, underline, cross or highlighter swipe on a place, an area or a label;
+  `s.arrow()` a pen arrow with a note written at its tail; `s.measure()` a ruled line along the great
+  circle with the true distance on it. Strokes have pen pressure and pen timing and a fixed, seeded shape.
+
+### On the map
+- `s.thrust()` the tapered arrow of campaign, migration and storm maps: it advances with its head whole,
+  width in km. `s.daylight()` the night side of the Earth with a twilight gradient, on the globe and the
+  flat map, moving as time runs (`timeAt`, `sunAt`, `isNight`).
+- `s.pathText()` lettering along a path (a river's name flowing down the river, revealed with the drawing
+  line) and `s.areaLabel()` spaced capitals across a region. Both are sized with the map, tilt in 2.5D and
+  wrap the globe.
+- `s.heat()` a heat surface that accumulates point by point with a zoom-invariant radius, and `s.hexbin()`
+  hexagonal bins as flat cells or 2.5D columns rising in a wave (`bins`, `top(n)`, `heightOf`).
+
+### Overlay
+- `s.locator()` a locator inset: the country, continent or globe in hairlines with the camera's view marked,
+  no box, hidden while the whole region is in view. `s.ramp()` the gradient legend of a choropleth or
+  hexbin, with round ticks in the scene's locale and a caret that slides to a value.
+
+### Camera
+- `roll` and `fov` view keys; `follow(line, { bank })` and `path(keys, { bank })` roll into turns;
+  `camera.dolly({ fov })` the dolly zoom; `camera.shake()` a seeded impact that returns exactly to rest;
+  `camera.cut(view, { at })` a named hard cut whose first frame already has its map labels.
+
+### Look
+- `config.post`: `tiltShift` (a focus band on the map that follows the camera's pitch), `grade` (subtle
+  named grades and split toning), `letterbox` (scope bars; text, scrims and credit stay inside the
+  picture), `halation`. Unknown `post` keys now throw.
+- `s.transition({ at, kind })`: `dip`, `wipe`, `iris`, `blur` over a camera cut.
+
+### Examples
+- `16-ponta-do-seixas` (annotations) · `17-dia-d` (thrust) · `18-solsticio` (daylight) ·
+  `19-roraima-locator` (locator, ramp) · `20-velho-chico` (lettering) · `21-terremoto-turquia` (shake,
+  banked follow, cut, dolly) · `22-recorde-altura` (tilt-shift, grade, letterbox, transition) ·
+  `23-bares-sp` (heat, hexbin).
+
 ## 0.3.0 (unreleased)
 
 More beautiful, more professional films in the same restrained style, that need far less on-screen text.

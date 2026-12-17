@@ -1,0 +1,40 @@
+/* inset.js — locator inset and gradient legend (same family as .b-scale / .b-legend) */
+
+/* ---- locator: a hairline silhouette, no box ---- */
+.b-locator { --c: var(--accent); position: relative; color: var(--fg); }
+.b-locator .lc-svg { display: block; overflow: visible; }
+/* a soft pool of background behind the drawing (a gradient, not a card): base-map labels stay out of its way */
+.b-loc-plate { position: absolute; inset: calc(var(--u) * -34px); background: radial-gradient(closest-side, var(--halo) 35%, color-mix(in srgb, var(--halo) 45%, transparent) 70%, transparent); opacity: 0; pointer-events: none; }
+.b-locator .lc-svg { position: relative; }
+.b-locator path, .b-locator circle, .b-locator polygon { stroke-linejoin: round; stroke-linecap: round; }
+/* a soft band of background colour under the outline keeps it legible over a busy map */
+.b-locator .lc-halo { fill: none; stroke: var(--halo); stroke-width: calc(var(--u) * 4px); opacity: 0; }
+.b-locator .lc-fill { fill: var(--fg); fill-opacity: 0.075; fill-rule: evenodd; stroke: none; opacity: 0; }
+.light .b-locator .lc-fill { fill-opacity: 0.06; }
+/* one group opacity: shared borders do not draw twice as bright */
+.b-locator .lc-lines { fill: none; stroke: var(--fg); stroke-width: calc(var(--u) * 1.1px); opacity: 0.62; }
+.b-locator .lc-rest { stroke-width: calc(var(--u) * 0.9px); }
+.b-locator .lc-limb { fill: none; stroke: var(--fg); stroke-opacity: 0.4; stroke-width: calc(var(--u) * 1px); }
+.b-locator .lc-hl { fill: var(--fg); fill-opacity: 0.3; fill-rule: evenodd; stroke: var(--fg); stroke-opacity: 0.9; stroke-width: calc(var(--u) * 1.1px); opacity: 0; }
+.b-locator .lc-fp { fill: var(--c); fill-opacity: 0.12; stroke: var(--c); stroke-width: calc(var(--u) * 1.2px); }
+.b-locator .lc-dot { fill: var(--c); stroke: var(--bg); stroke-width: calc(var(--u) * 1.6px); paint-order: stroke; }
+.b-locator .lc-ring { fill: none; stroke: var(--c); stroke-width: calc(var(--u) * 1.2px); }
+.b-loc-lbl { margin-top: calc(var(--u) * 10px); font: 500 calc(var(--u) * 12px) / 1 var(--f-mono); letter-spacing: 0.14em; text-transform: uppercase; white-space: nowrap; opacity: 0.6; text-shadow: 0 0 calc(var(--u) * 8px) var(--halo), 0 0 calc(var(--u) * 2px) var(--halo); }
+.a-tr .b-loc-lbl, .a-r .b-loc-lbl, .a-br .b-loc-lbl { text-align: right; }
+.a-t .b-loc-lbl, .a-c .b-loc-lbl, .a-b .b-loc-lbl { text-align: center; }
+
+/* ---- ramp: gradient legend ---- */
+.b-ramp { --c: var(--accent); position: relative; color: var(--fg); text-shadow: 0 0 calc(var(--u) * 8px) var(--halo), 0 0 calc(var(--u) * 2px) var(--halo); }
+.b-rp-lbl { display: flex; align-items: baseline; gap: calc(var(--u) * 10px); margin-bottom: calc(var(--u) * 14px); white-space: nowrap; }
+.a-tr .b-rp-lbl, .a-r .b-rp-lbl, .a-br .b-rp-lbl { justify-content: flex-end; }
+.b-rp-name { font: 440 calc(var(--u) * 17px) / 1.15 var(--f-sans); letter-spacing: 0.012em; opacity: 0.8; }
+.b-rp-unit { font: 500 calc(var(--u) * 13px) / 1 var(--f-mono); letter-spacing: 0.06em; opacity: 0.55; }
+.b-rp-plot { position: relative; height: calc(var(--u) * 7px); margin-bottom: calc(var(--u) * 30px); }
+.b-rp-bar { position: absolute; inset: 0; box-shadow: 0 0 0 calc(var(--u) * 1px) color-mix(in srgb, var(--fg) 14%, transparent), 0 0 calc(var(--u) * 8px) var(--halo); }
+.b-rp-tick { position: absolute; top: 100%; left: 0; width: 0; height: 0; }
+.b-rp-tick > i { position: absolute; left: calc(var(--u) * -0.6px); top: calc(var(--u) * 2px); width: calc(var(--u) * 1.2px); height: calc(var(--u) * 6px); background: color-mix(in srgb, var(--fg) 62%, transparent); transform-origin: 50% 0; }
+.b-rp-val { position: absolute; left: 0; top: calc(var(--u) * 12px); white-space: nowrap; font: 500 calc(var(--u) * 14px) / 1 var(--f-mono); letter-spacing: 0.03em; font-variant-numeric: tabular-nums; opacity: 0.78; }
+/* the caret: a small triangle resting on the bar */
+.b-rp-caret { position: absolute; bottom: calc(100% + var(--u) * 3px); left: 0; width: 0; height: 0; opacity: 0;
+  border-left: calc(var(--u) * 5px) solid transparent; border-right: calc(var(--u) * 5px) solid transparent; border-top: calc(var(--u) * 7px) solid var(--c);
+  filter: drop-shadow(0 0 calc(var(--u) * 1.5px) var(--halo)); }

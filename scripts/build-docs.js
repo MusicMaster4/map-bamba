@@ -9,6 +9,8 @@ fs.mkdirSync('docs/examples', { recursive: true });
 const STILLS = [
   ['01-ucrania-front', 14], ['02-recife-rota', 8.6], ['03-voo-sp-toquio', 8], ['04-alpe-dhuez', 13], ['05-cafes-paris', 18.5],
   ['06-uniao-europeia', 12.6], ['07-suez-ou-cabo', 17.3], ['08-manhattan-orbita', 15], ['09-terremotos', 17], ['10-zoom-maracana', 17.5], ['camino', 9.5],
+  ['16-ponta-do-seixas', 13.5], ['17-dia-d', 11], ['18-solsticio', 13], ['19-roraima-locator', 12], ['20-velho-chico', 14],
+  ['21-terremoto-turquia', 12.5], ['22-recorde-altura', 6], ['23-bares-sp', 14],
 ];
 for (const [name, t] of STILLS) {
   if (!fs.existsSync(`out/${name}.mp4`)) { console.log('skip (not rendered):', name); continue; }

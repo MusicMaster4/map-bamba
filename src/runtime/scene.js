@@ -11,6 +11,14 @@ import { LineEl, AreaEl, PointsEl, ExtrudeEl, ArcsEl, ChoroplethEl, RippleEl, Ba
 import { Overlay, TextEl, CounterEl, LegendEl, TimebarEl, RoutebarEl, ScalebarEl, ProfileEl, PinEl, PingEl, SpotlightEl, MoverEl, TEXT_IN, TEXT_OUT, ICONS } from './overlay.js';
 import * as data from './data.js';
 import { recipeFor } from '../recipes/index.js';
+import { runAudit } from './audit/index.js';
+import { layoutPins } from './layout.js';
+import { MarkEl, ArrowEl, MeasureEl } from './sketch.js';
+import { ThrustEl, DaylightEl } from './flows.js';
+import { LocatorEl, RampEl } from './inset.js';
+import { PathTextEl, AreaLabelEl } from './maptext.js';
+import { HeatEl, HexbinEl } from './density.js';
+import { TransitionEl } from './post.js';
 
 export const DEFAULTS = {
   duration: 20, fps: 30, size: [1920, 1080],
@@ -100,6 +108,24 @@ export class Scene {
   /** Grow the 3D buildings out of the ground (needs config.buildings = '3d'): { at, dur, ease }. */
   buildingsRise(o = {}) { this._bldg = { at: o.at ?? this.t, dur: o.dur ?? 2.5, ease: getEase(o.ease || 'outQuart') }; return this; }
 
+  // ---- map-space storytelling devices (flows.js) ----
+  /** Tapered arrow growing along a path — an advance, a migration, a storm track: s.thrust(path, { width, at, dur }). */
+  thrust(path, o) { return this._m(new ThrustEl(this, path, o)); }
+  /** Night side of the Earth for a date/time, moving as time runs: s.daylight({ date } | { from, to, at, dur }). */
+  daylight(o) { return this._m(new DaylightEl(this, o)); }
+
+  // ---- atlas typography, drawn inside the map (maptext.js) ----
+  /** Text set along a path (a river, a road, a border): s.pathText(geom | line, 'Rio São Francisco', o). */
+  pathText(geom, text, o) { return this._m(new PathTextEl(this, geom, text, o)); }
+  /** Spaced caps spread across a region, the way atlases name them: s.areaLabel(geom | place, 'AMAZÔNIA', o). */
+  areaLabel(geom, text, o) { return this._m(new AreaLabelEl(this, geom, text, o)); }
+
+  // ---- density (density.js) ----
+  /** Heat surface building up from points: s.heat(points, { radius, weight, at, dur }). */
+  heat(points, o) { return this._m(new HeatEl(this, points, o)); }
+  /** Points binned into hexagons, as flat cells or 2.5D columns: s.hexbin(points, { size: km, value, height }). */
+  hexbin(points, o) { return this._m(new HexbinEl(this, points, o)); }
+
   // ---- geo-anchored DOM ----
   pin(lnglat, text, o) { return this._d(new PinEl(this, lnglat, text, o)); }
   label(lnglat, text, o = {}) { return this._d(new PinEl(this, lnglat, text, { kind: 'none', side: 'center', style: 'place', ...o })); }
@@ -108,6 +134,14 @@ export class Scene {
   ping(lnglat, o) { return this._d(new PingEl(this, lnglat, o)); }
   /** Dim everything but a soft circle on a place, an area or a drawing line's head: { at, dur, end, radius, dim, feather } */
   spotlight(target, o) { return this._d(new SpotlightEl(this, target, o)); }
+
+  // ---- hand-drawn annotations (sketch.js) ----
+  /** A hand-drawn mark on a place, an area or a label: s.mark(target, { shape: 'circle' | 'underline' | 'cross' | … }). */
+  mark(target, o) { return this._d(new MarkEl(this, target, o)); }
+  /** A hand-drawn arrow pointing at something, with an optional note at its tail: s.arrow(from, to, o). */
+  arrow(from, to, o) { return this._d(new ArrowEl(this, from, to, o)); }
+  /** A dimension line between two places with the real distance written on it: s.measure(a, b, o). */
+  measure(a, b, o) { return this._d(new MeasureEl(this, a, b, o)); }
 
   // ---- screen-space DOM ----
   text(str, o) { return this._d(new TextEl(this, str, o)); }
@@ -134,6 +168,16 @@ export class Scene {
   scalebar(o) { return this._d(new ScalebarEl(this, o)); }
   /** Value sparkline (elevation…) filling with a line's draw: (line, values, { unit, label, pos, width, height }) */
   profile(line, values, o) { return this._d(new ProfileEl(this, line, values, o)); }
+
+  // ---- cartographic furniture (inset.js) ----
+  /** Locator inset: a small outline of the country / continent with the current view marked: s.locator({ pos, region }). */
+  locator(o) { return this._d(new LocatorEl(this, o)); }
+  /** Gradient legend for a choropleth / heat scale: s.ramp(choropleth | { colors, domain, scale }, { pos, unit }). */
+  ramp(source, o) { return this._d(new RampEl(this, source, o)); }
+
+  // ---- editing (post.js) ----
+  /** A transition laid over a camera cut: s.transition({ at, dur, kind }). */
+  transition(o) { return this._d(new TransitionEl(this, o)); }
 
   /** Screen position of a coordinate: { x, y, visible }. `alt` (metres) lifts the point off the ground (flat maps only). */
   project(lnglat, alt = 0) {
@@ -238,6 +282,7 @@ export class Scene {
     }
     for (const el of this.mapEls) el.mount(map);
     this.camera.resolve();
+    await Promise.all(this.domEls.map((el) => el.ready)); // elements that read data at creation (s.locator's outlines)
     for (const el of this.domEls) el.mount();
     this.overlay.finish();
     await Promise.all(['500 20px Archivo', '400 20px Newsreader', 'italic 400 20px Newsreader', '500 20px "JetBrains Mono"'].map((f) => document.fonts.load(f, 'Aáç0')));
@@ -258,37 +303,8 @@ export class Scene {
     }
     return out;
   }
-  /**
-   * Automatic label placement: every pin created without `side` gets the side where its label
-   * overlaps the least — other labels, on-screen text, the frame edge — at the moment it appears.
-   */
-  layout() {
-    const pins = this.domEls.filter((e) => e.autoSide && e.lab).sort((a, b) => a.at - b.at);
-    if (!pins.length) return;
-    const k = this.width / (this.overlay.root.getBoundingClientRect().width || this.width);
-    const inter = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
-    const placed = [];
-    for (const pin of pins) {
-      const T = Math.min(this.duration, pin.at + pin.dur);
-      this._applyCamera(T);
-      const p = this.project(pin.lnglat, pin.o.alt || 0);
-      pin.el.style.display = '';
-      const r = pin.inner.getBoundingClientRect(), w = r.width * k, hh = r.height * k;
-      const others = placed.filter((q) => q.at <= T && (q.end === null || q.end > T)).map((q) => { const c = this.project(q.lnglat, q.o.alt || 0), b = q.box(q.sideName, q._w, q._h); return [c.x + b[0] - 6, c.y + b[1] - 4, c.x + b[2] + 6, c.y + b[3] + 4]; });
-      const dots = this.domEls.filter((q) => q !== pin && q.lnglat && q.at <= T && (q.end === null || q.end > T)).map((q) => { const c = this.project(q.lnglat, q.o.alt || 0); return [c.x - 14, c.y - 14, c.x + 14, c.y + 14]; });
-      const screen = this._screenBoxes(T).map((b) => b.box);
-      let best = 'right', bestScore = Infinity;
-      ['right', 'left', 'top', 'bottom'].forEach((side, i) => {
-        const b = pin.box(side, w, hh), box = [p.x + b[0], p.y + b[1], p.x + b[2], p.y + b[3]];
-        const off = w * hh - inter(box, [24, 24, this.width - 24, this.height - 24]);
-        const score = off * 6 + [...others, ...screen].reduce((a, o) => a + inter(box, o), 0) * 3 + dots.reduce((a, o) => a + inter(box, o), 0) * 2 + i * 0.5;
-        if (score < bestScore) { bestScore = score; best = side; }
-      });
-      pin.setSide(best);
-      pin._w = w; pin._h = hh;
-      placed.push(pin);
-    }
-  }
+  /** Automatic label placement for pins created without `side` (see layout.js). */
+  layout() { layoutPins(this); }
   /** n moments worth looking at: evenly spread, each snapped to where something has just finished arriving. */
   keyTimes(n = 9) {
     const D = this.duration, ev = [];
@@ -302,70 +318,19 @@ export class Scene {
     for (let i = 0; i < n; i++) {
       const a = (i / n) * D, b = ((i + 1) / n) * D, mid = (a + b) / 2;
       const inSlot = ev.filter((t) => t >= a + 0.05 && t < b - 0.05).sort((x, y) => Math.abs(x - mid) - Math.abs(y - mid));
-      out.push(+Math.min(D - 0.05, inSlot.length ? inSlot[0] : mid).toFixed(2));
+      let t = Math.min(D - 0.05, inSlot.length ? inSlot[0] : mid);
+      // a frame taken inside a transition shows the cover, not the shot: step past it
+      for (const tr of this.domEls) if (typeof tr.cover === 'function' && t > tr.at && t < tr.end + 0.1) t = Math.min(D - 0.05, tr.end + 0.35);
+      out.push(+t.toFixed(2));
     }
     return out;
   }
   /**
-   * Machine check of the scene, no pixels needed: text that leaves the frame or collides, pins that
-   * are off-screen when they appear, lines drawn outside the shot. Returns { issues, timeline }.
+   * Machine check of the scene (see audit/): text that leaves the frame or collides, pins off-camera,
+   * motion and pacing problems… Resolves to { issues, findings, timeline, places }. opts = { deep } adds
+   * the checks that need pixels (a few frames are rendered at low resolution).
    */
-  audit() {
-    const D = this.duration, W = this.width, H = this.height, found = new Map();
-    const note = (key, msg, t) => { const f = found.get(key) || { msg, a: t, b: t }; f.b = t; found.set(key, f); };
-    const name = (el) => {
-      const kind = el.constructor.name.replace('El', '').toLowerCase();
-      if (kind === 'mover') return `mover (${String(el.o.icon).slice(0, 12)})`;
-      const text = [el.text ?? el.o?.label, el.o?.sub, kind === 'counter' ? el.o?.unit : null].filter((x) => x != null && x !== '').join(' · ');
-      return text ? `${kind} "${String(text).replace(/\n/g, ' ').slice(0, 44)}"` : kind; // a ping or a bare pin has no text to quote
-    };
-    const inter = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
-    const area = (b) => (b[2] - b[0]) * (b[3] - b[1]);
-    const pins = this.domEls.filter((e) => e.lnglat);
-    for (let t = 0.25; t < D; t += 0.5) {
-      this._applyCamera(t);
-      const boxes = this._screenBoxes(t);
-      for (const { el, box } of boxes) {
-        const over = Math.max(-box[0], -box[1], box[2] - W, box[3] - H);
-        if (over > 2) note('off:' + this.domEls.indexOf(el), `${name(el)} runs ${Math.round(over)}px off the frame — shorten it, set width, or move it`, t);
-      }
-      for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
-        if (inter(boxes[i].box, boxes[j].box) > 0.05 * Math.min(area(boxes[i].box), area(boxes[j].box))) note(`ov:${i}:${j}`, `${name(boxes[i].el)} overlaps ${name(boxes[j].el)} — give one of them another pos or end time`, t);
-      }
-      for (const pin of pins) {
-        if (!pin.lab || t < pin.at + pin.dur || (pin.end !== null && t > pin.end)) continue;
-        const c = this.project(pin.lnglat, pin.o.alt || 0);
-        if (!c.visible || c.x < 0 || c.y < 0 || c.x > W || c.y > H) continue;
-        const r = pin.inner.getBoundingClientRect(), o = this.overlay.root.getBoundingClientRect(), k = W / (o.width || W);
-        pin.update(t);
-        const r2 = pin.inner.getBoundingClientRect();
-        const box = [(r2.left - o.left) * k, (r2.top - o.top) * k, (r2.right - o.left) * k, (r2.bottom - o.top) * k];
-        if (!r2.width) continue;
-        for (const b of boxes) if (inter(box, b.box) > 0.3 * area(box)) note('pin:' + this.domEls.indexOf(pin) + ':' + this.domEls.indexOf(b.el), `label "${pin.text}" sits under ${name(b.el)} — move that text to another corner`, t);
-      }
-    }
-    for (const pin of pins) {
-      const t = Math.min(D - 0.01, pin.at + pin.dur);
-      this._applyCamera(t);
-      const c = this.project(pin.lnglat, pin.o.alt || 0);
-      if (c.x < 0 || c.y < 0 || c.x > W || c.y > H) note('pinoff:' + this.domEls.indexOf(pin), `${name(pin)} appears at ${pin.at.toFixed(1)}s outside the frame — the camera is elsewhere then`, t);
-    }
-    for (const line of this.mapEls) {
-      const d = line.drawSpan?.();
-      if (!d) continue;
-      let out = 0, n = 0;
-      for (let t = d.at + 0.2; t < d.at + d.dur; t += 0.4) { this._applyCamera(t); const c = this.project(line.headAt(t)); n++; if (c.x < 0 || c.y < 0 || c.x > W || c.y > H) out++; }
-      if (n && out / n > 0.25) note('line:' + line.id, `a line draws outside the frame for ${Math.round((out / n) * 100)}% of its time (${d.at.toFixed(1)}–${(d.at + d.dur).toFixed(1)}s) — fit the camera to it or follow it`, d.at);
-    }
-    for (const el of this.domEls) if (el.text && el.place && String(el.text).replace(/\n.*/s, '').length > 52) note('long:' + this.domEls.indexOf(el), `${name(el)} is long (${String(el.text).length} chars) — on-screen text reads best under ~40`, el.at);
-    const issues = [...found.values()].map((f) => (f.b > f.a ? `${f.a.toFixed(1)}–${f.b.toFixed(1)}s  ` : `${f.a.toFixed(1)}s  `) + f.msg);
-    const timeline = [];
-    for (const el of this.domEls) timeline.push([el.at, `${el.at.toFixed(1)}${el.end != null ? '–' + el.end.toFixed(1) : ''}  ${name(el)}`]);
-    for (const el of this.mapEls) { const d = el.drawSpan?.(); timeline.push([d ? d.at : el.at, d ? `${d.at.toFixed(1)}–${(d.at + d.dur).toFixed(1)}  line draws${el.km ? ' ' + Math.round(el.km) + ' km' : ''}` : `${el.at.toFixed(1)}${el.end != null ? '–' + el.end.toFixed(1) : ''}  ${el.constructor.name.replace('El', '').toLowerCase()}`]); }
-    for (const sg of this.camera.segs) timeline.push([sg.at, `${sg.at.toFixed(1)}–${(sg.at + sg.dur).toFixed(1)}  camera ${sg.label || sg.type}`]);
-    timeline.sort((a, b) => a[0] - b[0]);
-    return { issues, timeline: timeline.map((x) => x[1]), places: data.resolved.map((p) => `"${p.q}" → ${p.name} [${p.lng}, ${p.lat}]`) };
-  }
+  audit(opts) { return runAudit(this, opts); }
   warn(msg) { if (!this.warnings.includes(msg)) { this.warnings.push(msg); console.warn('[bamba] ' + msg); } }
 
   _applyCamera(t) {
@@ -376,7 +341,11 @@ export class Scene {
     // `ahead` pushes the subject off-centre (e.g. a followed head sits low, showing the road in front)
     const [ox, oy] = st.offset || [0, 0];
     const padding = { left: Math.max(0, 2 * ox), right: Math.max(0, -2 * ox), top: Math.max(0, 2 * oy), bottom: Math.max(0, -2 * oy) };
-    this.map.jumpTo({ center: st.center, zoom, bearing: st.bearing, pitch: clamp(st.pitch, 0, 85), padding });
+    // the field of view first (a dolly zoom: MapLibre keeps the scale at the centre and moves the camera), and
+    // only when it differs, so a scene that never sets it never touches it
+    const tr = this._tr();
+    if (st.fov !== undefined && Math.abs(st.fov - tr.fov) > 1e-9) this.map.setVerticalFieldOfView(st.fov);
+    this.map.jumpTo({ center: st.center, zoom, bearing: st.bearing, pitch: clamp(st.pitch, 0, 85), roll: st.roll || 0, padding });
     return st;
   }
   /**
@@ -384,11 +353,18 @@ export class Scene {
    * labels are fully placed and faded in (use before stills, and before the first frame of a segment).
    */
   async settle(t) {
-    for (const back of [0.9, 0.6, 0.3]) await this.seek(t, t - back);
+    const c = this._clock(t);
+    for (const back of [0.9, 0.6, 0.3]) await this.seek(t, c - back);
     await this.seek(t);
   }
+  /**
+   * MapLibre's label clock for time t: t, plus 1.2 s per camera cut before it. A cut's first frame is settled
+   * (pre-rolled 0.9 s), and the jump keeps the clock moving forward past the last placement, so the new shot's
+   * labels are placed and faded in on the cut instead of fading in after it. Pure function of t.
+   */
+  _clock(t) { const n = this.camera.cutsBefore(t); return n ? t + 1.2 * n : t; }
   /** Render the scene at time t (seconds). Resolves when every tile and source for that frame is drawn. */
-  async seek(t, clock = t) {
+  async seek(t, clock = this._clock(t)) {
     const map = this.map, st = this.stats, now = () => performance.now();
     let m = now();
     const lap = (k) => { const n = now(); st[k] = (st[k] || 0) + n - m; m = n; };
@@ -432,6 +408,9 @@ export class Scene {
   }
   /** Render time t and POST its raw RGBA pixels to `url` (fast capture path used by the renderer). */
   async frame(t, settle, url, blur = 1, dt = 1 / 30) {
+    // the first frame after a camera cut: pre-roll the label clock so the new shot's map labels are already in
+    // (otherwise they fade in after the cut, which reads as a glitch)
+    if (!settle && this.camera.cutAt(t, dt) !== null) settle = true;
     if (settle) await this.settle(t); else await this.seek(t);
     // motion blur: average `blur` sub-frames spread over 0.4 of a frame (a 144° shutter)
     for (let k = 1; k < blur; k++) { this.overlay.accumulate(k); await this.seek(t + (k / blur) * dt * 0.4); }

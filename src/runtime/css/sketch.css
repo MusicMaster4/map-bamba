@@ -1,0 +1,14 @@
+/* sketch.js — hand-drawn marks, arrows and dimension lines */
+.k-sk { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.k-sk svg { position: absolute; left: 0; top: 0; overflow: visible; }
+/* ink: the pen colour, with the same thin dark halo the labels carry so it holds over a busy map */
+.k-sk path { fill: var(--c); fill-rule: nonzero; stroke: var(--halo); stroke-width: calc(var(--u) * 2.4px); stroke-opacity: 0.5; stroke-linejoin: round; paint-order: stroke fill; }
+/* a highlighter: no halo, blended with the words it crosses */
+.k-highlight path { stroke: none; fill-opacity: 0.5; }
+.k-screen { mix-blend-mode: screen; }
+.k-multiply { mix-blend-mode: multiply; }
+.k-note { position: absolute; left: 0; top: 0; white-space: pre; color: var(--fg); font: 400 calc(var(--u) * 25px) / 1.18 var(--f-serif); font-style: italic; letter-spacing: 0.005em;
+  paint-order: stroke fill; -webkit-text-stroke: calc(var(--u) * 3.4px) var(--halo);
+  text-shadow: 0 0 calc(var(--u) * 3px) var(--halo), 0 0 calc(var(--u) * 14px) color-mix(in srgb, var(--halo) 70%, transparent); }
+.k-dim { font-size: calc(var(--u) * 27px); font-variant-numeric: lining-nums; transform-origin: 0 0; }
+.k-ln { padding: 0 0.12em; }

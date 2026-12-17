@@ -5,6 +5,7 @@ import { Timed } from './layers.js';
 import { rgba } from './color.js';
 import { haversine, bbox as geoBbox } from './geo.js';
 import { YuvPacker } from './yuv.js';
+import { postSetup, postMap, postFrame } from './post.js';
 
 const h = (tag, cls, parent, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; if (parent) parent.appendChild(e); return e; };
 const stag = (P, i, n, s) => clamp(P * (1 + s * (n - 1)) - s * i);
@@ -78,7 +79,7 @@ class Reveal {
 const STYLES = ['title', 'caption', 'note', 'mono', 'serif', 'quote'];
 
 /** Shared behaviour for elements placed on the 3×3 screen grid. */
-class ScreenEl extends Timed {
+export class ScreenEl extends Timed {
   constructor(scene, o, defaults, allowed, what) {
     check(o, [...allowed, 'pos', 'offset', 'color', 'width', 'align'], what);
     super(scene, o, defaults);
@@ -701,6 +702,9 @@ export class SpotlightEl extends Timed {
   }
 }
 
+// helpers shared with the feature modules (sketch.js, inset.js, post.js…)
+export { h, stag, soft, expo, smooth, px, isLine, isLngLat };
+
 export const ICONS = {
   plane: '<path d="M24 2.4c1.5 0 2.3 2 2.3 5v11.2l18.8 11v2.9l-18.8-5.3v10.5l5.9 4.3v2.4L24 42.6l-8.2 1.8V42l5.9-4.3V27.2L2.9 32.5v-2.9l18.8-11V7.4c0-3 .8-5 2.3-5z"/><path d="M31.6 22.6a1.2 1.2 0 012.4 0v4.6h-2.4zM14 22.6a1.2 1.2 0 012.4 0v4.6H14z"/>',
   arrow: '<path d="M24 4.5l14 36L24 33.4 10 40.5z"/>',
@@ -887,9 +891,12 @@ export class Overlay {
       c.globalCompositeOperation = 'source-over';
       c.globalAlpha = 1;
     }
+    const t = this.time ?? 0;
+    postMap(this, c, mapCanvas, w, hh, t);
     c.drawElementImage(this.root, 0, 0, w, hh);
+    postFrame(this, c, w, hh, t);
     // optional fade from / to the background colour at the ends of the video
-    const f = this.scene.cfg.fade, t = this.time ?? 0, d = this.scene.duration;
+    const f = this.scene.cfg.fade, d = this.scene.duration;
     if (f) {
       const a = Math.max(f.in ? 1 - clamp(t / f.in) : 0, f.out ? clamp((t - (d - f.out)) / f.out) : 0);
       if (a > 0) { c.globalAlpha = a * a * (3 - 2 * a); c.fillStyle = this.scene.theme.bg; c.fillRect(0, 0, w, hh); c.globalAlpha = 1; }
@@ -937,6 +944,7 @@ export class Overlay {
       this.grain.style.backgroundImage = `url(${noiseTile(post.grain)})`;
     }
     if (cfg.credit !== false) h('div', 'credit', this.post, [cfg.credit && cfg.credit !== true ? cfg.credit : null, '© OpenStreetMap'].filter(Boolean).join(' · '));
+    postSetup(this, post); // after the credit: transitions and letterbox bars go over it
   }
   /** Limb shading, a key-lit rim and a thin atmosphere so the globe reads as a lit planet in space. */
   globe(tr, cam) {
@@ -986,7 +994,19 @@ export class Overlay {
       this._hazeKey = 1;
     }
     e.style.display = '';
-    e.style.transform = `translateY(${(y - above).toFixed(2)}px)`;
+    const roll = tr.roll || 0;
+    if (roll) {
+      // camera roll turns the whole image about the centre point: turn the band with it (made wider so its
+      // ends stay off-frame)
+      const cx = tr.centerPoint?.x ?? this.scene.width / 2, cy = tr.centerPoint?.y ?? H / 2, W = this.scene.width;
+      e.style.left = -W + 'px'; e.style.width = 3 * W + 'px';
+      e.style.transformOrigin = `${(cx + W).toFixed(2)}px ${(cy - y + above).toFixed(2)}px`;
+      e.style.transform = `translateY(${(y - above).toFixed(2)}px) rotate(${(-roll).toFixed(3)}deg)`;
+      this._hazeRolled = true;
+    } else {
+      if (this._hazeRolled) { e.style.left = e.style.width = e.style.transformOrigin = ''; this._hazeRolled = false; }
+      e.style.transform = `translateY(${(y - above).toFixed(2)}px)`;
+    }
     e.style.opacity = k.toFixed(4);
   }
   frame(i) {
